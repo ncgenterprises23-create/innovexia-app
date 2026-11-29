@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   formatSalesPerformanceActual,
   formatSalesPerformanceCurrency,
@@ -20,6 +20,11 @@ const LIGHT_SURFACE =
 
 const TH_MAIN =
   'bg-amber-200/90 dark:bg-amber-900/55 text-slate-900 dark:text-amber-50 border-r border-amber-400/60';
+/** Opaque sticky backgrounds so body rows do not show through when scrolling. */
+const TH_STICKY_TOP =
+  'sticky top-0 z-30 bg-amber-200 dark:bg-amber-900 text-slate-900 dark:text-amber-50 border-r border-amber-400/60';
+const TH_STICKY_SUB =
+  'sticky z-[29] bg-amber-100 dark:bg-amber-950 text-slate-800 dark:text-amber-100 border-r border-amber-300/70';
 
 function conversionBadgeClass(value: number): string {
   if (value >= 30) return 'bg-emerald-100 text-emerald-800 ring-1 ring-emerald-400/80';
@@ -274,6 +279,22 @@ export default function CrmPipelinePerformanceTable({
   onInspectActual,
 }: Props) {
   const [editingKey, setEditingKey] = useState<string | null>(null);
+  const headerRow1Ref = useRef<HTMLTableRowElement>(null);
+  const [subHeaderStickyTopPx, setSubHeaderStickyTopPx] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    const row = headerRow1Ref.current;
+    if (!row) return;
+    const measure = () => {
+      const h = Math.round(row.getBoundingClientRect().height);
+      if (h > 0) setSubHeaderStickyTopPx(h);
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(row);
+    return () => ro?.disconnect();
+  }, [monthLabel, weeks]);
+
   if (weeks.length === 0) {
     return <p className="text-sm text-slate-500 py-8 text-center">No data for this period.</p>;
   }
@@ -288,67 +309,76 @@ export default function CrmPipelinePerformanceTable({
       <h3 className="text-center text-sm font-bold text-slate-800 dark:text-slate-100 py-2 border-b border-amber-300/60 bg-amber-50/40 dark:bg-amber-950/20 shrink-0">
         {monthLabel}
       </h3>
-      <div className="overflow-x-auto pb-2">
-        <table className="w-full text-xs border-collapse min-w-[1120px]">
+      <div className="overflow-auto max-h-[50vh] pb-1 custom-scrollbar overscroll-contain">
+        <table className="w-full text-xs border-separate border-spacing-0 min-w-[1120px]">
           <thead>
-            <tr className={`border-b border-amber-400/80 ${TH_MAIN}`}>
+            <tr ref={headerRow1Ref} className={`border-b border-amber-400/80 ${TH_MAIN}`}>
               <th
                 rowSpan={2}
-                className={`text-left font-bold px-2 py-2 min-w-[7.5rem] ${TH_MAIN}`}
+                className={`text-left font-bold px-2 py-2 min-w-[7.5rem] ${TH_STICKY_TOP}`}
               >
                 Week
               </th>
               <th
                 rowSpan={2}
-                className={`text-left font-bold px-2 py-2 min-w-[7.5rem] ${TH_MAIN}`}
+                className={`text-left font-bold px-2 py-2 min-w-[7.5rem] ${TH_STICKY_TOP}`}
               >
                 Sales Person
               </th>
-              <th colSpan={2} className={`text-center font-bold px-1 py-1.5 text-[10px] leading-snug ${TH_MAIN}`}>
+              <th
+                colSpan={2}
+                className={`text-center font-bold px-1 py-1.5 text-[10px] leading-snug ${TH_STICKY_TOP}`}
+              >
                 No. of Leads
               </th>
-              <th colSpan={2} className={`text-center font-bold px-1 py-1.5 text-[10px] leading-snug ${TH_MAIN}`}>
+              <th
+                colSpan={2}
+                className={`text-center font-bold px-1 py-1.5 text-[10px] leading-snug ${TH_STICKY_TOP}`}
+              >
                 No. of Meetings
               </th>
               <th
                 rowSpan={2}
-                className={`text-center font-bold px-2 py-2 text-[10px] leading-snug min-w-[7rem] ${TH_MAIN}`}
+                className={`text-center font-bold px-2 py-2 text-[10px] leading-snug min-w-[7rem] ${TH_STICKY_TOP}`}
               >
                 Conversion Ratio
                 <br />
                 <span className="font-semibold text-[9px]">(Meetings → Clients)</span>
               </th>
-              <th colSpan={2} className={`text-center font-bold px-1 py-1.5 text-[10px] leading-snug ${TH_MAIN}`}>
+              <th
+                colSpan={2}
+                className={`text-center font-bold px-1 py-1.5 text-[10px] leading-snug ${TH_STICKY_TOP}`}
+              >
                 Revenue
               </th>
-              <th rowSpan={2} className={`text-center font-bold px-2 py-2 min-w-[6rem] ${TH_MAIN}`}>
+              <th rowSpan={2} className={`text-center font-bold px-2 py-2 min-w-[6rem] ${TH_STICKY_TOP}`}>
                 Costing
               </th>
-              <th rowSpan={2} className={`text-center font-bold px-2 py-2 min-w-[6.5rem] ${TH_MAIN}`}>
+              <th rowSpan={2} className={`text-center font-bold px-2 py-2 min-w-[6.5rem] ${TH_STICKY_TOP}`}>
                 Profit
                 <br />
                 <span className="font-semibold text-[9px]">(Revenue − Costing)</span>
               </th>
             </tr>
-            <tr className="bg-amber-100/95 dark:bg-amber-950/50 border-b-2 border-amber-500/80 text-slate-800 dark:text-amber-100">
-              <th className="text-center font-semibold px-1 py-1 text-[10px] border-r border-amber-300/70">
-                Planned by us
-              </th>
-              <th className="text-center font-semibold px-1 py-1 text-[10px] border-r border-amber-300/70">
-                Actual no.
-              </th>
-              <th className="text-center font-semibold px-1 py-1 text-[10px] border-r border-amber-300/70">
-                Planned by us
-              </th>
-              <th className="text-center font-semibold px-1 py-1 text-[10px] border-r border-amber-300/70">
-                Actual no.
-              </th>
-              <th className="text-center font-semibold px-1 py-1 text-[10px] border-r border-amber-300/70">
-                Planned by us
-              </th>
-              <th className="text-center font-semibold px-1 py-1 text-[10px] border-r border-amber-300/70">
-                Actual
-              </th>
+            <tr className="border-b-2 border-amber-500/80 text-slate-800 dark:text-amber-100">
+              {(
+                [
+                  'Planned by us',
+                  'Actual no.',
+                  'Planned by us',
+                  'Actual no.',
+                  'Planned by us',
+                  'Actual',
+                ] as const
+              ).map((label, idx) => (
+                <th
+                  key={`${idx}-${label}`}
+                  className={`text-center font-semibold px-1 py-1 text-[10px] ${TH_STICKY_SUB}`}
+                  style={{ top: subHeaderStickyTopPx ?? 52 }}
+                >
+                  {label}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody className="[&>tr:last-child>td]:pb-2">

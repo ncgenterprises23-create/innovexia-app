@@ -6,7 +6,12 @@ import {
   isSheetsQuotaError,
 } from '@/lib/crmPipelineSheets';
 import type { SalesPerformanceStatusFilter } from '@/lib/crmPipelineSalesPerformance';
-import { buildSalesPerformanceInspect } from '@/lib/crmPipelineSalesPerformanceInspect';
+import {
+  buildSalesPerformanceInspect,
+  buildSalesPerformanceOutcomeBreakdownInspect,
+  type OutcomeBreakdownBucket,
+  type OutcomeBreakdownDimension,
+} from '@/lib/crmPipelineSalesPerformanceInspect';
 
 const SHEETS_RATE_LIMIT_MSG =
   'Google Sheets rate limit reached. Wait about a minute, then refresh the page.';
@@ -15,21 +20,13 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const pipelineIdsParam = searchParams.get('pipelineIds') || searchParams.get('pipelineId') || 'all';
+    const inspectKind = String(searchParams.get('inspectKind') || 'cell').toLowerCase();
     const yearMonth = String(searchParams.get('yearMonth') || '').trim();
     const weekKey = String(searchParams.get('weekKey') || '').trim();
     const salesperson = String(searchParams.get('salesperson') || '').trim();
     const metric = String(searchParams.get('metric') || '').trim();
     const isTotal = searchParams.get('isTotal') === '1' || searchParams.get('isTotal') === 'true';
     const mine = searchParams.get('mine') || undefined;
-
-    if (!yearMonth || !weekKey || !salesperson || !metric) {
-      return NextResponse.json({ error: 'yearMonth, weekKey, salesperson, and metric are required' }, { status: 400 });
-    }
-
-    const allowed = ['leads', 'meetings', 'conversion_ratio', 'revenue', 'costing', 'profit'];
-    if (!allowed.includes(metric)) {
-      return NextResponse.json({ error: 'Invalid metric' }, { status: 400 });
-    }
 
     const statusRaw = String(searchParams.get('status') || 'all').toLowerCase();
     const statusFilter: SalesPerformanceStatusFilter =
@@ -67,6 +64,46 @@ export async function GET(request: NextRequest) {
       opportunities.push(...bundle.opportunities);
       Object.assign(wonDatesByOppId, bundle.wonDatesByOppId);
     }
+    if (inspectKind === 'outcome') {
+      const dimension = String(searchParams.get('dimension') || '').trim() as OutcomeBreakdownDimension;
+      const group = String(searchParams.get('group') || '').trim();
+      const outcomeRaw = String(searchParams.get('outcome') || 'all').toLowerCase();
+      if (!yearMonth || !group) {
+        return NextResponse.json({ error: 'yearMonth and group are required' }, { status: 400 });
+      }
+      if (dimension !== 'salesperson' && dimension !== 'tag') {
+        return NextResponse.json({ error: 'Invalid dimension' }, { status: 400 });
+      }
+      const outcomeBucket: OutcomeBreakdownBucket =
+        outcomeRaw === 'open' || outcomeRaw === 'won' || outcomeRaw === 'lost' || outcomeRaw === 'all'
+          ? outcomeRaw
+          : 'all';
+
+      const inspect = buildSalesPerformanceOutcomeBreakdownInspect({
+        opportunities,
+        yearMonth,
+        dimension,
+        groupLabel: group,
+        outcomeBucket,
+        statusFilter,
+        tagFilter,
+        clipRange,
+      });
+      if (!inspect) {
+        return NextResponse.json({ error: 'Could not build outcome inspect' }, { status: 404 });
+      }
+      return NextResponse.json({ inspect });
+    }
+
+    if (!yearMonth || !weekKey || !salesperson || !metric) {
+      return NextResponse.json({ error: 'yearMonth, weekKey, salesperson, and metric are required' }, { status: 400 });
+    }
+
+    const allowed = ['leads', 'meetings', 'conversion_ratio', 'revenue', 'costing', 'profit'];
+    if (!allowed.includes(metric)) {
+      return NextResponse.json({ error: 'Invalid metric' }, { status: 400 });
+    }
+
     const activities = await getCrmActivitiesForPipelines(ids);
 
     const inspect = buildSalesPerformanceInspect({

@@ -15,6 +15,11 @@ export default function CrmPipelinePerformanceNotes() {
       </div>
       <ul className="list-disc pl-4 space-y-1 leading-relaxed">
         <li>Profit = Revenue − Costing (from won leads in each week).</li>
+        <li>
+          Below the chart, <strong>By sales person</strong> / <strong>By tag</strong> count leads <strong>created</strong>{' '}
+          in the selected month (or Today clip), split by outcome — same pipeline / status / tag filters as Apply.
+          Click any count to open the inspect sidebar and see those leads.
+        </li>
         <li>Meetings match 5 For 3: completed todo / email / call / meeting activities.</li>
         <li>Conversion = clients won ÷ unique meetings in that week.</li>
         <li>

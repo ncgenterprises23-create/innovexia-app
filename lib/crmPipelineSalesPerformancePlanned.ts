@@ -239,6 +239,8 @@ export function applyPlannedEditsToWeeks(
       salespeople: [],
       weekOptions: [],
       tagOptions: [],
+      outcomeBySalesperson: [],
+      outcomeByTag: [],
       kpiSummary: {
         leads: 0,
         meetings: 0,

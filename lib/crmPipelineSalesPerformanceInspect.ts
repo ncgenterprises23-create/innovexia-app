@@ -1,11 +1,13 @@
 import { parseSheetDate } from '@/lib/dateUtils';
 import {
+  CRM_LEAD_UNTAGGED_LABEL,
   DASHBOARD_SECTION_TOTAL_LABEL,
   crmClientKey,
   crmCreatedIso,
   crmInRange,
   crmRevenueOf,
   crmWonIso,
+  parseCrmLeadTags,
 } from '@/lib/crmPipelineDashboard';
 import { buildMonthWeekBuckets, salespersonLabel } from '@/lib/crmPipelineFiveForThree';
 import {
@@ -400,3 +402,128 @@ export const SALES_PERFORMANCE_INSPECT_METRIC_LABELS: Record<SalesPerformanceIns
   costing: 'Costing',
   profit: 'Profit',
 };
+
+export type OutcomeBreakdownBucket = 'all' | 'open' | 'won' | 'lost';
+export type OutcomeBreakdownDimension = 'salesperson' | 'tag';
+
+const OUTCOME_BUCKET_LABELS: Record<OutcomeBreakdownBucket, string> = {
+  all: 'Total',
+  open: 'Open',
+  won: 'Won',
+  lost: 'Lost',
+};
+
+const OUTCOME_DIMENSION_LABELS: Record<OutcomeBreakdownDimension, string> = {
+  salesperson: 'By sales person',
+  tag: 'By tag',
+};
+
+function reportRangeForYearMonth(
+  yearMonth: string,
+  clipRange?: SalesPerformanceClipRange
+): { start: number; end: number } | null {
+  const [y, mo] = yearMonth.split('-').map(Number);
+  if (!y || !mo) return null;
+  const monthStart = new Date(y, mo - 1, 1).getTime();
+  const monthEnd = new Date(y, mo, 0, 23, 59, 59, 999).getTime();
+  const start = clipRange ? Math.max(monthStart, clipRange.startMs) : monthStart;
+  const end = clipRange ? Math.min(monthEnd, clipRange.endMs) : monthEnd;
+  if (end < start) return null;
+  return { start, end };
+}
+
+function oppOutcomeBucket(opp: any): 'open' | 'won' | 'lost' {
+  const o = String(opp.outcome || 'open').toLowerCase();
+  if (o === 'won') return 'won';
+  if (o === 'lost') return 'lost';
+  return 'open';
+}
+
+function matchesOutcomeBucket(opp: any, bucket: OutcomeBreakdownBucket): boolean {
+  if (bucket === 'all') return true;
+  return oppOutcomeBucket(opp) === bucket;
+}
+
+function matchesOutcomeDimension(
+  opp: any,
+  dimension: OutcomeBreakdownDimension,
+  groupLabel: string
+): boolean {
+  if (dimension === 'salesperson') {
+    return salespersonLabel(opp.salesperson) === groupLabel;
+  }
+  const tags = parseCrmLeadTags(opp.tags);
+  if (groupLabel === CRM_LEAD_UNTAGGED_LABEL) return tags.length === 0;
+  return tags.some((t) => t.toLowerCase() === groupLabel.toLowerCase());
+}
+
+export function buildSalesPerformanceOutcomeBreakdownInspect(params: {
+  opportunities: any[];
+  yearMonth: string;
+  dimension: OutcomeBreakdownDimension;
+  groupLabel: string;
+  outcomeBucket: OutcomeBreakdownBucket;
+  statusFilter?: SalesPerformanceStatusFilter;
+  tagFilter?: string;
+  clipRange?: SalesPerformanceClipRange;
+}): SalesPerformanceInspectResult | null {
+  const statusFilter = params.statusFilter ?? 'all';
+  const tagFilter = params.tagFilter ?? 'all';
+  const opportunities = filterSalesPerformanceOpportunities(params.opportunities, statusFilter, tagFilter);
+  const effective = reportRangeForYearMonth(params.yearMonth, params.clipRange);
+  if (!effective) {
+    return {
+      metric: 'leads',
+      weekKey: 'month',
+      weekLabel: OUTCOME_DIMENSION_LABELS[params.dimension],
+      salesperson: `${params.groupLabel} · ${OUTCOME_BUCKET_LABELS[params.outcomeBucket]}`,
+      isTotalRow: false,
+      statusFilter,
+      clipLabel: params.clipRange?.label ?? null,
+      effectiveRangeDisplay: 'No overlap with selected quick range',
+      dateSourceField: 'Opportunity created_at',
+      dateSourceHelp: 'Leads created in the filtered month window.',
+      totalAmount: 0,
+      items: [],
+    };
+  }
+
+  const items: SalesPerformanceInspectLeadItem[] = [];
+  for (const o of opportunities) {
+    if (!matchesOutcomeDimension(o, params.dimension, params.groupLabel)) continue;
+    if (!matchesOutcomeBucket(o, params.outcomeBucket)) continue;
+    const created = crmCreatedIso(o);
+    if (!crmInEffectiveRange(created, effective)) continue;
+    const sp = salespersonLabel(o.salesperson);
+    items.push({
+      kind: 'lead',
+      ...oppContactFromOpp(o, sp),
+      opportunityId: String(o.id),
+      createdAt: created,
+      createdAtDisplay: formatDisplayIso(created),
+      stage: String(o.stage || '').trim() || '—',
+      outcome: String(o.outcome || 'open').trim(),
+    });
+  }
+  items.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+
+  const rangeDisplay = params.clipRange
+    ? `${params.clipRange.label ?? 'Custom range'} · ${formatRangeMs(effective.start, effective.end)}`
+    : formatRangeMs(effective.start, effective.end);
+
+  return {
+    metric: 'leads',
+    weekKey: 'month',
+    weekLabel: OUTCOME_DIMENSION_LABELS[params.dimension],
+    salesperson: `${params.groupLabel} · ${OUTCOME_BUCKET_LABELS[params.outcomeBucket]}`,
+    isTotalRow: false,
+    statusFilter,
+    clipLabel: params.clipRange?.label ?? null,
+    effectiveRangeDisplay: rangeDisplay,
+    dateSourceField: 'Opportunity created_at',
+    dateSourceHelp:
+      'Each row is a lead created in the selected month (or Today clip), matching the row group and outcome column you clicked.',
+    totalAmount: items.length,
+    items,
+  };
+}

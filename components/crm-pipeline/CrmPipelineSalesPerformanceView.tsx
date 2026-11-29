@@ -18,6 +18,9 @@ import CrmPipelinePerformanceFilterBar, {
 import CrmPipelinePerformanceKpiStrip from '@/components/crm-pipeline/CrmPipelinePerformanceKpiStrip';
 import CrmPipelinePerformanceTable from '@/components/crm-pipeline/CrmPipelinePerformanceTable';
 import CrmPipelineRevenueProfitChart from '@/components/crm-pipeline/CrmPipelineRevenueProfitChart';
+import CrmPipelineOutcomeBreakdownTables, {
+  type OutcomeBreakdownInspectPayload,
+} from '@/components/crm-pipeline/CrmPipelineOutcomeBreakdownTables';
 import CrmPipelinePerformanceNotes from '@/components/crm-pipeline/CrmPipelinePerformanceNotes';
 import {
   createDefaultSalesPerformanceServerFilters,
@@ -202,6 +205,14 @@ export default function CrmPipelineSalesPerformanceView({
     [data, appliedClient.weekKey, appliedClient.salesperson]
   );
 
+  const outcomeBreakdown = useMemo(() => {
+    let bySalesperson = data.outcomeBySalesperson;
+    if (appliedClient.salesperson !== 'all') {
+      bySalesperson = bySalesperson.filter((r) => r.label === appliedClient.salesperson);
+    }
+    return { bySalesperson, byTag: data.outcomeByTag };
+  }, [data.outcomeBySalesperson, data.outcomeByTag, appliedClient.salesperson]);
+
   const displayWeeks = useMemo(
     () => applyPlannedEditsToWeeks(viewData.weeks, plannedEdits),
     [viewData.weeks, plannedEdits]
@@ -379,6 +390,47 @@ export default function CrmPipelineSalesPerformanceView({
     ]
   );
 
+  const handleInspectOutcomeBreakdown = useCallback(
+    async (payload: OutcomeBreakdownInspectPayload) => {
+      setInspectOpen(true);
+      setInspectLoading(true);
+      setInspectError(null);
+      setInspectData(null);
+      try {
+        const clip = resolveSalesPerformanceClip(
+          serverFilters.datePreset,
+          serverFilters.customFrom,
+          serverFilters.customTo
+        );
+        const yearMonth = monthKeyForClip(clip, serverFilters.monthKey);
+        const qs = new URLSearchParams();
+        qs.set('inspectKind', 'outcome');
+        qs.set('pipelineIds', draft.pipelineId);
+        qs.set('yearMonth', yearMonth);
+        qs.set('dimension', payload.dimension);
+        qs.set('group', payload.groupLabel);
+        qs.set('outcome', payload.outcome);
+        if (serverFilters.status !== 'all') qs.set('status', serverFilters.status);
+        if (serverFilters.tag !== 'all') qs.set('tag', serverFilters.tag);
+        if (clip) {
+          qs.set('clipFrom', new Date(clip.startMs).toISOString());
+          qs.set('clipTo', new Date(clip.endMs).toISOString());
+          if (clip.label) qs.set('clipLabel', clip.label);
+        }
+        if (myOnly && currentUsername) qs.set('mine', currentUsername);
+        const res = await fetch(`/api/crm-pipeline/sales-performance-inspect?${qs}`);
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || 'Failed to load details');
+        setInspectData(json.inspect ?? null);
+      } catch (e) {
+        setInspectError(e instanceof Error ? e.message : 'Failed to load details');
+      } finally {
+        setInspectLoading(false);
+      }
+    },
+    [serverFilters, draft.pipelineId, myOnly, currentUsername]
+  );
+
   const handleToggleToday = () => {
     const nextPreset = serverFilters.datePreset === 'today' ? 'month' : 'today';
     const clip = resolveSalesPerformanceClip(
@@ -533,6 +585,11 @@ export default function CrmPipelineSalesPerformanceView({
         </div>
         <CrmPipelinePerformanceNotes />
       </div>
+      <CrmPipelineOutcomeBreakdownTables
+        bySalesperson={outcomeBreakdown.bySalesperson}
+        byTag={outcomeBreakdown.byTag}
+        onInspectCount={(cell) => void handleInspectOutcomeBreakdown(cell)}
+      />
     </div>
     </>
   );

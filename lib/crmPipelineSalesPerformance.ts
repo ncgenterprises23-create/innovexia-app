@@ -1,5 +1,6 @@
 import { parseSheetDate } from '@/lib/dateUtils';
 import {
+  CRM_LEAD_UNTAGGED_LABEL,
   CRM_TAG_FILTER_ALL,
   DASHBOARD_SECTION_TOTAL_LABEL,
   crmClientKey,
@@ -8,6 +9,7 @@ import {
   crmOpportunityMatchesTagFilter,
   crmRevenueOf,
   crmWonIso,
+  parseCrmLeadTags,
 } from '@/lib/crmPipelineDashboard';
 import {
   buildMonthWeekBuckets,
@@ -80,6 +82,15 @@ export type SalesPerformanceClipRange = {
   label?: string;
 };
 
+export type SalesPerformanceOutcomeBreakdownRow = {
+  key: string;
+  label: string;
+  total: number;
+  open: number;
+  won: number;
+  lost: number;
+};
+
 export type SalesPerformanceBuildResult = {
   monthLabel: string;
   rangeLabel?: string;
@@ -89,6 +100,8 @@ export type SalesPerformanceBuildResult = {
   salespeople: string[];
   weekOptions: { key: string; label: string }[];
   tagOptions: string[];
+  outcomeBySalesperson: SalesPerformanceOutcomeBreakdownRow[];
+  outcomeByTag: SalesPerformanceOutcomeBreakdownRow[];
   kpiSummary: SalesPerformanceKpiSummary;
   chartSeries: SalesPerformanceChartPoint[];
 };
@@ -331,6 +344,74 @@ function crmInEffectiveRange(iso: string | null | undefined, range: { start: num
   return crmInRange(iso ?? null, range.start, range.end);
 }
 
+type OutcomeCounts = { total: number; open: number; won: number; lost: number };
+
+function newOutcomeCounts(): OutcomeCounts {
+  return { total: 0, open: 0, won: 0, lost: 0 };
+}
+
+function bumpOutcomeBucket(acc: OutcomeCounts, opp: any): void {
+  acc.total += 1;
+  const outcome = String(opp.outcome || 'open').toLowerCase();
+  if (outcome === 'won') acc.won += 1;
+  else if (outcome === 'lost') acc.lost += 1;
+  else acc.open += 1;
+}
+
+function outcomeRowsFromMap(map: Map<string, OutcomeCounts>): SalesPerformanceOutcomeBreakdownRow[] {
+  return [...map.entries()]
+    .map(([label, counts]) => ({
+      key: label,
+      label,
+      total: counts.total,
+      open: counts.open,
+      won: counts.won,
+      lost: counts.lost,
+    }))
+    .filter((r) => r.total > 0)
+    .sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
+}
+
+function buildOutcomeBreakdowns(
+  opportunities: any[],
+  reportStart: number,
+  reportEnd: number
+): {
+  outcomeBySalesperson: SalesPerformanceOutcomeBreakdownRow[];
+  outcomeByTag: SalesPerformanceOutcomeBreakdownRow[];
+} {
+  const bySp = new Map<string, OutcomeCounts>();
+  const byTag = new Map<string, OutcomeCounts>();
+
+  for (const o of opportunities) {
+    const created = crmCreatedIso(o);
+    if (!crmInRange(created, reportStart, reportEnd)) continue;
+
+    const sp = salespersonLabel(o.salesperson);
+    const spAcc = bySp.get(sp) ?? newOutcomeCounts();
+    if (!bySp.has(sp)) bySp.set(sp, spAcc);
+    bumpOutcomeBucket(spAcc, o);
+
+    const tags = parseCrmLeadTags(o.tags);
+    if (tags.length === 0) {
+      const u = byTag.get(CRM_LEAD_UNTAGGED_LABEL) ?? newOutcomeCounts();
+      if (!byTag.has(CRM_LEAD_UNTAGGED_LABEL)) byTag.set(CRM_LEAD_UNTAGGED_LABEL, u);
+      bumpOutcomeBucket(u, o);
+    } else {
+      for (const tag of tags) {
+        const tAcc = byTag.get(tag) ?? newOutcomeCounts();
+        if (!byTag.has(tag)) byTag.set(tag, tAcc);
+        bumpOutcomeBucket(tAcc, o);
+      }
+    }
+  }
+
+  return {
+    outcomeBySalesperson: outcomeRowsFromMap(bySp),
+    outcomeByTag: outcomeRowsFromMap(byTag),
+  };
+}
+
 export function buildCrmPipelineSalesPerformance(
   params: BuildSalesPerformanceParams
 ): SalesPerformanceBuildResult {
@@ -439,6 +520,12 @@ export function buildCrmPipelineSalesPerformance(
   const chartSeries = chartSeriesFromWeeks(weeks);
   const weekOptions = weeks.map((w) => ({ key: w.weekKey, label: w.weekLabel }));
 
+  const monthStart = new Date(year, month, 1).getTime();
+  const monthEnd = new Date(year, month + 1, 0, 23, 59, 59, 999).getTime();
+  const reportStart = clipRange ? Math.max(monthStart, clipRange.startMs) : monthStart;
+  const reportEnd = clipRange ? Math.min(monthEnd, clipRange.endMs) : monthEnd;
+  const { outcomeBySalesperson, outcomeByTag } = buildOutcomeBreakdowns(opportunities, reportStart, reportEnd);
+
   return {
     monthLabel: monthLabel(year, month),
     rangeLabel: clipRange?.label,
@@ -447,6 +534,8 @@ export function buildCrmPipelineSalesPerformance(
     salespeople,
     weekOptions,
     tagOptions: [],
+    outcomeBySalesperson,
+    outcomeByTag,
     kpiSummary,
     chartSeries,
   };
