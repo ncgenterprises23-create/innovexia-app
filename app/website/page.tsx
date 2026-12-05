@@ -6,6 +6,7 @@ import { useLoader } from '@/components/LoaderProvider';
 import { useToast } from '@/components/ToastProvider';
 import { useRouter } from 'next/navigation';
 import { ensureSessionId } from '@/utils/session';
+import { isOutsourceUser } from '@/lib/portalAccess';
 
 const tabs = [
   { id: 'PreOrder', label: 'PRE-ORDER', icon: <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" /></svg> },
@@ -114,6 +115,10 @@ export default function WebsitePage() {
           const response = await fetch('/api/auth', { headers: { 'x-session-id': sessionId } });
           const authData = await response.json();
           if (authData.authenticated) {
+            if (isOutsourceUser(authData.user?.role_name)) {
+              router.replace('/outsource');
+              return;
+            }
             setUser(authData.user);
           } else {
             router.push('/login');

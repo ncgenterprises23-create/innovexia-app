@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAllUsers, createUser, updateUser, deleteUser } from '@/lib/sheets';
-import bcrypt from 'bcryptjs';
 
 export async function GET(request: NextRequest) {
   try {
@@ -18,7 +17,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { username, email, password, phone, roleName, imageUrl, lateLong } = body;
+    const { username, email, password, phone, roleName, imageUrl, lateLong, dob } = body;
 
     if (!username || !email || !password) {
       return NextResponse.json(
@@ -34,44 +33,7 @@ export async function POST(request: NextRequest) {
       phone: phone || '',
       roleName: roleName || 'User',
       imageUrl: imageUrl || '',
-
-      // Personal Details
-      dob: body.dob || '',
-      uanNumber: body.uanNumber || '',
-      aadhaarNumber: body.aadhaarNumber || '',
-      panNumber: body.panNumber || '',
-
-      // Address Details
-      presentAddressLine1: body.presentAddressLine1 || '',
-      presentAddressLine2: body.presentAddressLine2 || '',
-      presentCity: body.presentCity || '',
-      presentCountry: body.presentCountry || '',
-      presentState: body.presentState || '',
-      presentPostalCode: body.presentPostalCode || '',
-      permanentSameAsPresent: body.permanentSameAsPresent || false,
-      permanentAddressLine1: body.permanentAddressLine1 || '',
-      permanentAddressLine2: body.permanentAddressLine2 || '',
-      permanentCity: body.permanentCity || '',
-      permanentCountry: body.permanentCountry || '',
-      permanentState: body.permanentState || '',
-      permanentPostalCode: body.permanentPostalCode || '',
-
-      // Professional Details
-      experience: body.experience || '',
-      sourceOfHire: body.sourceOfHire || '',
-      skillSet: body.skillSet || '',
-      highestQualification: body.highestQualification || '',
-      additionalInformation: body.additionalInformation || '',
-      location: body.location || '',
-      title: body.title || '',
-      currentSalary: body.currentSalary || '',
-      department: body.department || '',
-      offerLetterUrl: body.offerLetterUrl || '',
-      tentativeJoiningDate: body.tentativeJoiningDate || '',
-
-      // Education and Experience (JSON strings)
-      education: body.education || '[]',
-      workExperience: body.workExperience || '[]',
+      dob: dob || '',
       lateLong: lateLong || '',
     };
 
@@ -89,7 +51,7 @@ export async function POST(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   try {
     const body = await request.json();
-    const { id, email, phone, roleName, imageUrl, password, lateLong } = body;
+    const { id, email, phone, roleName, imageUrl, password, lateLong, dob } = body;
 
     if (!id) {
       return NextResponse.json(
@@ -98,53 +60,15 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    const userData: any = {
+    const userData: Record<string, unknown> = {
       email,
       phone,
       roleName: roleName || 'User',
       imageUrl,
-
-      // Personal Details
-      dob: body.dob,
-      uanNumber: body.uanNumber,
-      aadhaarNumber: body.aadhaarNumber,
-      panNumber: body.panNumber,
-
-      // Address Details
-      presentAddressLine1: body.presentAddressLine1,
-      presentAddressLine2: body.presentAddressLine2,
-      presentCity: body.presentCity,
-      presentCountry: body.presentCountry,
-      presentState: body.presentState,
-      presentPostalCode: body.presentPostalCode,
-      permanentSameAsPresent: body.permanentSameAsPresent,
-      permanentAddressLine1: body.permanentAddressLine1,
-      permanentAddressLine2: body.permanentAddressLine2,
-      permanentCity: body.permanentCity,
-      permanentCountry: body.permanentCountry,
-      permanentState: body.permanentState,
-      permanentPostalCode: body.permanentPostalCode,
-
-      // Professional Details
-      experience: body.experience,
-      sourceOfHire: body.sourceOfHire,
-      skillSet: body.skillSet,
-      highestQualification: body.highestQualification,
-      additionalInformation: body.additionalInformation,
-      location: body.location,
-      title: body.title,
-      currentSalary: body.currentSalary,
-      department: body.department,
-      offerLetterUrl: body.offerLetterUrl,
-      tentativeJoiningDate: body.tentativeJoiningDate,
-
-      // Education and Experience
-      education: body.education,
-      workExperience: body.workExperience,
-      lateLong: lateLong,
+      dob,
+      lateLong,
     };
 
-    // Only update password if provided
     if (password) {
       userData.password = password;
     }

@@ -16,6 +16,7 @@ import {
   resolveSalesPerformanceClip,
   type SalesPerformanceDatePreset,
 } from '@/lib/crmSalesPerformanceDateRange';
+import { useCrmPipelineHost } from '@/components/crm-pipeline/CrmPipelineHostContext';
 
 type PipelineOption = { id: string; name: string };
 
@@ -95,6 +96,7 @@ export default function CrmPipelineSalesPerformanceDashboard({
   canEditPlanned?: boolean;
   currentUserRole?: string;
 }) {
+  const { apiBase, strictPipelineAccess } = useCrmPipelineHost();
   const monthOptions = useMemo(() => buildSalesPerformanceMonthOptions(12), []);
   const pipelineOptions = useMemo(
     () => [{ id: CRM_DASHBOARD_ALL_PIPELINES, name: 'All pipelines' }, ...pipelines],
@@ -142,7 +144,8 @@ export default function CrmPipelineSalesPerformanceDashboard({
       if (serverFilters.status !== 'all') qs.set('status', serverFilters.status);
       if (serverFilters.tag !== 'all') qs.set('tag', serverFilters.tag);
       if (myOnly && currentUsername) qs.set('mine', currentUsername);
-      const res = await fetchDash(`/api/crm-pipeline/dashboard?${qs}`);
+      if (strictPipelineAccess && currentUsername) qs.set('username', currentUsername);
+      const res = await fetchDash(`${apiBase}/dashboard?${qs}`);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Failed to load dashboard');
       setSalesPerformance(json.salesPerformance ?? null);
@@ -153,7 +156,7 @@ export default function CrmPipelineSalesPerformanceDashboard({
     } finally {
       setLoading(false);
     }
-  }, [pipelines.length, serverFilters, myOnly, currentUsername]);
+  }, [pipelines.length, serverFilters, myOnly, currentUsername, apiBase, strictPipelineAccess]);
 
   useEffect(() => {
     void load();

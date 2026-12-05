@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { ensureSessionId } from '@/utils/session';
+import { postLoginPath } from '@/lib/portalAccess';
 
 export default function LoginPage() {
   const [username, setUsername] = useState('');
@@ -40,11 +41,7 @@ export default function LoginPage() {
 
       // Add a small delay to ensure cookie is set, then redirect
       setTimeout(() => {
-        if (data.user?.role_name === 'Client') {
-            router.push('/website');
-        } else {
-            router.push('/dashboard');
-        }
+        router.push(postLoginPath(data.user?.role_name));
       }, 500);
     } catch (err) {
       setError('An error occurred. Please try again.');

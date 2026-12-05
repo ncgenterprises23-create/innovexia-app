@@ -35,6 +35,7 @@ import {
   resolveSalesPerformanceClip,
 } from '@/lib/crmSalesPerformanceDateRange';
 import { useToast } from '@/components/ToastProvider';
+import { useCrmPipelineHost } from '@/components/crm-pipeline/CrmPipelineHostContext';
 
 type PipelineOption = { id: string; name: string };
 
@@ -157,6 +158,7 @@ export default function CrmPipelineSalesPerformanceView({
   myOnly = false,
 }: Props) {
   const toast = useToast();
+  const { apiBase } = useCrmPipelineHost();
   const [draft, setDraft] = useState<PerformanceFilterState>(() => filtersToDraft(serverFilters));
   const [appliedClient, setAppliedClient] = useState<
     Pick<PerformanceFilterState, 'weekKey' | 'salesperson'>
@@ -261,7 +263,7 @@ export default function CrmPipelineSalesPerformanceView({
     }
     setSavingPlanned(true);
     try {
-      const res = await fetch('/api/crm-pipeline/sales-performance-planned', {
+      const res = await fetch(`${apiBase}/sales-performance-planned`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

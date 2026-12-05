@@ -41,6 +41,7 @@ export const SPREADSHEET_IDS = {
   IGST_REFUND: '1pmf0FcgLs_U_883CGwl6KWkwfg4a9Cq1RhVfMpijqh0',
   DIY_REQUIREMENT: '1yCL1jFQtPqJLlSY_V92jY5WqPc0JZEDZtX-rmB93Ous',
   CRM_PIPELINE: '1dF3YYOudpOt3cBr-WOkaUGrGRiKqFdes9luAbxyfDOA',
+  CRM_PIPELINE_OUTSOURCE: '1DqPtdXOTtpgjrqZDqU2EE36IYXFheMn3qSyqki1JGsQ',
 };
 
 // Backward compatibility
@@ -1034,46 +1035,33 @@ export async function createUser(userData: any) {
     let headers: string[];
     let dataRows: any[] = [];
 
-    // Define all column headers
-    const allHeaders = [
-      'id', 'username', 'email', 'password', 'phone', 'role_name', 'image_url',
-      'dob', 'uan_number', 'aadhaar_number', 'pan_number',
-      'present_address_line1', 'present_address_line2', 'present_city', 'present_country', 'present_state', 'present_postal_code',
-      'permanent_same_as_present', 'permanent_address_line1', 'permanent_address_line2', 'permanent_city', 'permanent_country', 'permanent_state', 'permanent_postal_code',
-      'experience', 'source_of_hire', 'skill_set', 'highest_qualification', 'additional_information',
-      'location', 'title', 'current_salary', 'department', 'offer_letter_url', 'tentative_joining_date',
-      'late_long', 'education', 'work_experience', 'created_at'
+    const defaultHeaders = [
+      'id',
+      'username',
+      'email',
+      'password',
+      'phone',
+      'role_name',
+      'image_url',
+      'dob',
+      'late_long',
+      'created_at',
     ];
 
-    // If sheet is empty, create headers
+    // If sheet is empty, create headers (respect sheet if user already customized columns)
     if (!rows || rows.length === 0) {
       await sheets.spreadsheets.values.append({
         spreadsheetId: USERS_SPREADSHEET_ID,
         range: `${sheetName}!A1`,
         valueInputOption: 'RAW',
         requestBody: {
-          values: [allHeaders],
+          values: [defaultHeaders],
         },
       });
-      headers = allHeaders;
+      headers = defaultHeaders;
     } else {
       headers = rows[0];
       dataRows = rows.slice(1);
-
-      // Check if all required headers exist, if not update them
-      const missingHeaders = allHeaders.filter(h => !headers.includes(h));
-      if (missingHeaders.length > 0) {
-        // Update header row with all headers
-        await sheets.spreadsheets.values.update({
-          spreadsheetId: USERS_SPREADSHEET_ID,
-          range: `${sheetName}!A1:AZ1`,
-          valueInputOption: 'RAW',
-          requestBody: {
-            values: [allHeaders],
-          },
-        });
-        headers = allHeaders;
-      }
     }
 
     // Generate new ID
@@ -1083,7 +1071,7 @@ export async function createUser(userData: any) {
     const newId = maxId + 1;
 
     // Create new user object with ID and timestamp
-    const newUser = {
+    const newUser: Record<string, unknown> = {
       id: newId,
       username: userData.username,
       email: userData.email,
@@ -1092,37 +1080,8 @@ export async function createUser(userData: any) {
       role_name: userData.roleName || 'User',
       image_url: userData.imageUrl || '',
       dob: userData.dob || '',
-      uan_number: userData.uanNumber || '',
-      aadhaar_number: userData.aadhaarNumber || '',
-      pan_number: userData.panNumber || '',
-      present_address_line1: userData.presentAddressLine1 || '',
-      present_address_line2: userData.presentAddressLine2 || '',
-      present_city: userData.presentCity || '',
-      present_country: userData.presentCountry || '',
-      present_state: userData.presentState || '',
-      present_postal_code: userData.presentPostalCode || '',
-      permanent_same_as_present: userData.permanentSameAsPresent || false,
-      permanent_address_line1: userData.permanentAddressLine1 || '',
-      permanent_address_line2: userData.permanentAddressLine2 || '',
-      permanent_city: userData.permanentCity || '',
-      permanent_country: userData.permanentCountry || '',
-      permanent_state: userData.permanentState || '',
-      permanent_postal_code: userData.permanentPostalCode || '',
-      experience: userData.experience || '',
-      source_of_hire: userData.sourceOfHire || '',
-      skill_set: userData.skillSet || '',
-      highest_qualification: userData.highestQualification || '',
-      additional_information: userData.additionalInformation || '',
-      location: userData.location || '',
-      title: userData.title || '',
-      current_salary: userData.currentSalary || '',
-      department: userData.department || '',
-      offer_letter_url: userData.offerLetterUrl || '',
-      tentative_joining_date: userData.tentativeJoiningDate || '',
       late_long: userData.lateLong || '',
-      education: userData.education || '[]',
-      work_experience: userData.workExperience || '[]',
-      created_at: formatToSheetDate(new Date())
+      created_at: formatToSheetDate(new Date()),
     };
 
     // Convert to row
@@ -1182,36 +1141,7 @@ export async function updateUser(id: number, userData: any) {
       role_name: userData.roleName !== undefined ? userData.roleName : existingUser.role_name,
       image_url: userData.imageUrl !== undefined ? userData.imageUrl : existingUser.image_url,
       dob: userData.dob !== undefined ? userData.dob : existingUser.dob,
-      uan_number: userData.uanNumber !== undefined ? userData.uanNumber : existingUser.uan_number,
-      aadhaar_number: userData.aadhaarNumber !== undefined ? userData.aadhaarNumber : existingUser.aadhaar_number,
-      pan_number: userData.panNumber !== undefined ? userData.panNumber : existingUser.pan_number,
-      present_address_line1: userData.presentAddressLine1 !== undefined ? userData.presentAddressLine1 : existingUser.present_address_line1,
-      present_address_line2: userData.presentAddressLine2 !== undefined ? userData.presentAddressLine2 : existingUser.present_address_line2,
-      present_city: userData.presentCity !== undefined ? userData.presentCity : existingUser.present_city,
-      present_country: userData.presentCountry !== undefined ? userData.presentCountry : existingUser.present_country,
-      present_state: userData.presentState !== undefined ? userData.presentState : existingUser.present_state,
-      present_postal_code: userData.presentPostalCode !== undefined ? userData.presentPostalCode : existingUser.present_postal_code,
-      permanent_same_as_present: userData.permanentSameAsPresent !== undefined ? userData.permanentSameAsPresent : existingUser.permanent_same_as_present,
-      permanent_address_line1: userData.permanentAddressLine1 !== undefined ? userData.permanentAddressLine1 : existingUser.permanent_address_line1,
-      permanent_address_line2: userData.permanentAddressLine2 !== undefined ? userData.permanentAddressLine2 : existingUser.permanent_address_line2,
-      permanent_city: userData.permanentCity !== undefined ? userData.permanentCity : existingUser.permanent_city,
-      permanent_country: userData.permanentCountry !== undefined ? userData.permanentCountry : existingUser.permanent_country,
-      permanent_state: userData.permanentState !== undefined ? userData.permanentState : existingUser.permanent_state,
-      permanent_postal_code: userData.permanentPostalCode !== undefined ? userData.permanentPostalCode : existingUser.permanent_postal_code,
-      experience: userData.experience !== undefined ? userData.experience : existingUser.experience,
-      source_of_hire: userData.sourceOfHire !== undefined ? userData.sourceOfHire : existingUser.source_of_hire,
-      skill_set: userData.skillSet !== undefined ? userData.skillSet : existingUser.skill_set,
-      highest_qualification: userData.highestQualification !== undefined ? userData.highestQualification : existingUser.highest_qualification,
-      additional_information: userData.additionalInformation !== undefined ? userData.additionalInformation : existingUser.additional_information,
-      location: userData.location !== undefined ? userData.location : existingUser.location,
-      title: userData.title !== undefined ? userData.title : existingUser.title,
-      current_salary: userData.currentSalary !== undefined ? userData.currentSalary : existingUser.current_salary,
-      department: userData.department !== undefined ? userData.department : existingUser.department,
-      offer_letter_url: userData.offerLetterUrl !== undefined ? userData.offerLetterUrl : existingUser.offer_letter_url,
-      tentative_joining_date: userData.tentativeJoiningDate !== undefined ? userData.tentativeJoiningDate : existingUser.tentative_joining_date,
       late_long: userData.lateLong !== undefined ? userData.lateLong : existingUser.late_long,
-      education: userData.education !== undefined ? userData.education : existingUser.education,
-      work_experience: userData.workExperience !== undefined ? userData.workExperience : existingUser.work_experience,
     };
 
     // Only update password if provided

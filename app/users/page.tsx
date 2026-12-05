@@ -18,46 +18,7 @@ interface User {
   image_url?: string;
   late_long?: string;
   created_at: string;
-
-  // Personal Details
   dob?: string;
-  uan_number?: string;
-  aadhaar_number?: string;
-  pan_number?: string;
-
-  // Address Details
-  present_address_line1?: string;
-  present_address_line2?: string;
-  present_city?: string;
-  present_country?: string;
-  present_state?: string;
-  present_postal_code?: string;
-  permanent_same_as_present?: boolean;
-  permanent_address_line1?: string;
-  permanent_address_line2?: string;
-  permanent_city?: string;
-  permanent_country?: string;
-  permanent_state?: string;
-  permanent_postal_code?: string;
-
-  // Professional Details
-  experience?: string;
-  source_of_hire?: string;
-  skill_set?: string;
-  highest_qualification?: string;
-  additional_information?: string;
-  location?: string;
-  title?: string;
-  current_salary?: string;
-  department?: string;
-  offer_letter_url?: string;
-  tentative_joining_date?: string;
-
-  // Education (JSON string)
-  education?: string;
-
-  // Work Experience (JSON string)
-  work_experience?: string;
 }
 
 interface SortConfig {
@@ -85,14 +46,6 @@ export default function UsersPage() {
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [visiblePasswords, setVisiblePasswords] = useState<Set<number>>(new Set());
 
-  // Multi-step form
-  const [currentStep, setCurrentStep] = useState(1);
-  const [offerLetterFile, setOfferLetterFile] = useState<File | null>(null);
-
-  // Education & Experience arrays
-  const [educationList, setEducationList] = useState<any[]>([{ school_name: '', degree: '', field_of_study: '', completion_date: '', notes: '' }]);
-  const [experienceList, setExperienceList] = useState<any[]>([{ occupation: '', company: '', summary: '', duration: '', currently_working: false }]);
-
   // Pagination & Sorting
   const [currentPage, setCurrentPage] = useState(1);
   const [sortConfig, setSortConfig] = useState<SortConfig>({ key: 'username', direction: 'asc' });
@@ -106,40 +59,7 @@ export default function UsersPage() {
     roleName: 'Admin',
     imageUrl: '',
     late_long: '',
-
-    // Personal Details
     dob: '',
-    uan_number: '',
-    aadhaar_number: '',
-    pan_number: '',
-
-    // Address Details
-    present_address_line1: '',
-    present_address_line2: '',
-    present_city: '',
-    present_country: 'India',
-    present_state: '',
-    present_postal_code: '',
-    permanent_same_as_present: false,
-    permanent_address_line1: '',
-    permanent_address_line2: '',
-    permanent_city: '',
-    permanent_country: 'India',
-    permanent_state: '',
-    permanent_postal_code: '',
-
-    // Professional Details
-    experience: '',
-    source_of_hire: '',
-    skill_set: '',
-    highest_qualification: '',
-    additional_information: '',
-    location: '',
-    title: '',
-    current_salary: '',
-    department: '',
-    offer_letter_url: '',
-    tentative_joining_date: '',
   });
 
   const { addToast } = useToast();
@@ -300,20 +220,13 @@ export default function UsersPage() {
     try {
       loader.showLoader();
       let imageUrl = formData.imageUrl;
-      let offerLetterUrl = formData.offer_letter_url;
 
-      // Upload profile image
       if (imageFile) {
         imageUrl = await uploadImage();
         if (!imageUrl && imageFile) {
           loader.hideLoader();
           return;
         }
-      }
-
-      // Upload offer letter
-      if (offerLetterFile) {
-        offerLetterUrl = await uploadOfferLetter();
       }
 
       const payload = {
@@ -323,44 +236,7 @@ export default function UsersPage() {
         roleName: formData.roleName,
         imageUrl: imageUrl,
         ...(formData.password && { password: formData.password }),
-
-        // Personal details
         dob: formData.dob,
-        uanNumber: formData.uan_number,
-        aadhaarNumber: formData.aadhaar_number,
-        panNumber: formData.pan_number,
-
-        // Address details
-        presentAddressLine1: formData.present_address_line1,
-        presentAddressLine2: formData.present_address_line2,
-        presentCity: formData.present_city,
-        presentCountry: formData.present_country,
-        presentState: formData.present_state,
-        presentPostalCode: formData.present_postal_code,
-        permanentSameAsPresent: formData.permanent_same_as_present,
-        permanentAddressLine1: formData.permanent_address_line1,
-        permanentAddressLine2: formData.permanent_address_line2,
-        permanentCity: formData.permanent_city,
-        permanentCountry: formData.permanent_country,
-        permanentState: formData.permanent_state,
-        permanentPostalCode: formData.permanent_postal_code,
-
-        // Professional details
-        experience: formData.experience,
-        sourceOfHire: formData.source_of_hire,
-        skillSet: formData.skill_set,
-        highestQualification: formData.highest_qualification,
-        additionalInformation: formData.additional_information,
-        location: formData.location,
-        title: formData.title,
-        currentSalary: formData.current_salary,
-        department: formData.department,
-        offerLetterUrl: offerLetterUrl,
-        tentativeJoiningDate: formData.tentative_joining_date,
-
-        // Education and Experience as JSON
-        education: JSON.stringify(educationList),
-        workExperience: JSON.stringify(experienceList),
         lateLong: formData.late_long,
       };
 
@@ -410,36 +286,6 @@ export default function UsersPage() {
     }
   };
 
-  const uploadOfferLetter = async (): Promise<string> => {
-    if (!offerLetterFile) return '';
-
-    setUploading(true);
-    try {
-      const uploadFormData = new FormData();
-      uploadFormData.append('file', offerLetterFile);
-      uploadFormData.append('type', 'user'); // Specify this is a user document
-
-      const response = await fetch('/api/upload', {
-        method: 'POST',
-        body: uploadFormData,
-      });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || 'Failed to upload offer letter');
-      }
-
-      const data = await response.json();
-      return data.url;
-    } catch (error) {
-      console.error('Error uploading offer letter:', error);
-      alert('Failed to upload offer letter');
-      return '';
-    } finally {
-      setUploading(false);
-    }
-  };
-
   const handleEditUser = (user: User) => {
     setEditingUserId(user.id);
     setFormData({
@@ -450,65 +296,10 @@ export default function UsersPage() {
       roleName: user.role_name || 'User',
       imageUrl: user.image_url || '',
       dob: user.dob || '',
-      uan_number: user.uan_number || '',
-      aadhaar_number: user.aadhaar_number || '',
-      pan_number: user.pan_number || '',
-      present_address_line1: user.present_address_line1 || '',
-      present_address_line2: user.present_address_line2 || '',
-      present_city: user.present_city || '',
-      present_country: user.present_country || 'India',
-      present_state: user.present_state || '',
-      present_postal_code: user.present_postal_code || '',
-      permanent_same_as_present: user.permanent_same_as_present || false,
-      permanent_address_line1: user.permanent_address_line1 || '',
-      permanent_address_line2: user.permanent_address_line2 || '',
-      permanent_city: user.permanent_city || '',
-      permanent_country: user.permanent_country || 'India',
-      permanent_state: user.permanent_state || '',
-      permanent_postal_code: user.permanent_postal_code || '',
-      experience: user.experience || '',
-      source_of_hire: user.source_of_hire || '',
-      skill_set: user.skill_set || '',
-      highest_qualification: user.highest_qualification || '',
-      additional_information: user.additional_information || '',
-      location: user.location || '',
-      title: user.title || '',
-      current_salary: user.current_salary || '',
-      department: user.department || '',
-      offer_letter_url: user.offer_letter_url || '',
-      tentative_joining_date: user.tentative_joining_date || '',
       late_long: user.late_long || '',
     });
     setImagePreview(user.image_url || '');
     setImageFile(null);
-    setOfferLetterFile(null);
-
-    // Parse education and experience JSON
-    try {
-      const eduStr = typeof user.education === 'string' ? user.education : JSON.stringify(user.education || []);
-      if (eduStr && eduStr !== '[]' && eduStr !== 'null') {
-        const edu = JSON.parse(eduStr);
-        setEducationList(Array.isArray(edu) && edu.length > 0 ? edu : [{ school_name: '', degree: '', field_of_study: '', completion_date: '', notes: '' }]);
-      } else {
-        setEducationList([{ school_name: '', degree: '', field_of_study: '', completion_date: '', notes: '' }]);
-      }
-    } catch (e) {
-      console.error('Error parsing education:', e, 'Value:', user.education);
-      setEducationList([{ school_name: '', degree: '', field_of_study: '', completion_date: '', notes: '' }]);
-    }
-
-    try {
-      const expStr = typeof user.work_experience === 'string' ? user.work_experience : JSON.stringify(user.work_experience || []);
-      if (expStr && expStr !== '[]' && expStr !== 'null') {
-        const exp = JSON.parse(expStr);
-        setExperienceList(Array.isArray(exp) && exp.length > 0 ? exp : [{ occupation: '', company: '', summary: '', duration: '', currently_working: false }]);
-      } else {
-        setExperienceList([{ occupation: '', company: '', summary: '', duration: '', currently_working: false }]);
-      }
-    } catch (e) {
-      console.error('Error parsing work_experience:', e, 'Value:', user.work_experience);
-      setExperienceList([{ occupation: '', company: '', summary: '', duration: '', currently_working: false }]);
-    }
 
     setShowModal(true);
   };
@@ -549,7 +340,6 @@ export default function UsersPage() {
 
   const resetForm = () => {
     setEditingUserId(null);
-    setCurrentStep(1);
     setFormData({
       username: '',
       email: '',
@@ -558,40 +348,10 @@ export default function UsersPage() {
       roleName: 'Admin',
       imageUrl: '',
       dob: '',
-      uan_number: '',
-      aadhaar_number: '',
-      pan_number: '',
-      present_address_line1: '',
-      present_address_line2: '',
-      present_city: '',
-      present_country: 'India',
-      present_state: '',
-      present_postal_code: '',
-      permanent_same_as_present: false,
-      permanent_address_line1: '',
-      permanent_address_line2: '',
-      permanent_city: '',
-      permanent_country: 'India',
-      permanent_state: '',
-      permanent_postal_code: '',
-      experience: '',
-      source_of_hire: '',
-      skill_set: '',
-      highest_qualification: '',
-      additional_information: '',
-      location: '',
-      title: '',
-      current_salary: '',
-      department: '',
-      offer_letter_url: '',
-      tentative_joining_date: '',
       late_long: '',
     });
     setImageFile(null);
     setImagePreview('');
-    setOfferLetterFile(null);
-    setEducationList([{ school_name: '', degree: '', field_of_study: '', completion_date: '', notes: '' }]);
-    setExperienceList([{ occupation: '', company: '', summary: '', duration: '', currently_working: false }]);
   };
 
   const handleSort = (key: keyof User) => {
@@ -626,6 +386,12 @@ export default function UsersPage() {
         return 'bg-gradient-to-r from-purple-500/20 to-purple-600/20 text-purple-700 dark:text-purple-400 border-purple-500/30';
       case 'employee':
         return 'bg-gradient-to-r from-blue-500/20 to-blue-600/20 text-blue-700 dark:text-blue-400 border-blue-500/30';
+      case 'tl':
+        return 'bg-gradient-to-r from-indigo-500/20 to-indigo-600/20 text-indigo-700 dark:text-indigo-400 border-indigo-500/30';
+      case 'user':
+        return 'bg-gradient-to-r from-sky-500/20 to-sky-600/20 text-sky-700 dark:text-sky-400 border-sky-500/30';
+      case 'outsource':
+        return 'bg-gradient-to-r from-teal-500/20 to-teal-600/20 text-teal-800 dark:text-teal-300 border-teal-500/30';
       default:
         return 'bg-gradient-to-r from-gray-500/20 to-gray-600/20 text-gray-700 dark:text-gray-400 border-gray-500/30';
     }
@@ -705,6 +471,7 @@ export default function UsersPage() {
                 <option value="Admin">Admin</option>
                 <option value="TL">TL</option>
                 <option value="User">User</option>
+                <option value="Outsource">Outsource</option>
               </select>
 
               <motion.button
@@ -925,7 +692,6 @@ export default function UsersPage() {
           </motion.div>
         )}
 
-        {/* User Form Modal - New Multi-Step Form */}
         <UserFormModal
           showModal={showModal}
           editingUserId={editingUserId}
@@ -939,12 +705,6 @@ export default function UsersPage() {
           roles={roles}
           imagePreview={imagePreview}
           onImageChange={handleImageChange}
-          offerLetterFile={offerLetterFile}
-          setOfferLetterFile={setOfferLetterFile}
-          educationList={educationList}
-          setEducationList={setEducationList}
-          experienceList={experienceList}
-          setExperienceList={setExperienceList}
           uploading={uploading}
         />
 

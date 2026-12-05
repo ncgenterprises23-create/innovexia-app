@@ -6,6 +6,7 @@ import Sidebar from './Sidebar';
 import Header from './Header';
 import ErpAssistant from './ErpAssistant';
 import { ensureSessionId } from '@/utils/session';
+import { isClientUser, isOutsourceUser } from '@/lib/portalAccess';
 
 export default function LayoutWrapper({ children, disableNotifications = false }: { children: React.ReactNode; disableNotifications?: boolean }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -42,6 +43,22 @@ export default function LayoutWrapper({ children, disableNotifications = false }
           }
           return;
         }
+
+        try {
+          const data = await response.json();
+          const role = data.user?.role_name;
+          if (isOutsourceUser(role)) {
+            router.replace('/outsource');
+            return;
+          }
+          if (isClientUser(role)) {
+            router.replace('/website');
+            return;
+          }
+        } catch {
+          /* ignore parse errors; allow ERP shell */
+        }
+
         setIsLoading(false);
       } catch (error) {
         console.error("Auth check error:", error);
@@ -67,7 +84,7 @@ export default function LayoutWrapper({ children, disableNotifications = false }
   }
 
   return (
-    <div className="flex h-screen bg-[var(--theme-lighter)] dark:bg-gray-800">,
+    <div className="flex h-screen bg-[var(--theme-lighter)] dark:bg-gray-800">
       {/* Sidebar */}
       <Sidebar isOpen={sidebarOpen} setIsOpen={setSidebarOpen} />
 

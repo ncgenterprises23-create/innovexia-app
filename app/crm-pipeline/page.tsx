@@ -7,6 +7,17 @@ import { motion, AnimatePresence } from 'framer-motion';
 import LayoutWrapper from '@/components/LayoutWrapper';
 import CrmPipelineDashboard from '@/components/crm-pipeline/CrmPipelineDashboard';
 import CrmPipelineSalesPerformanceDashboard from '@/components/crm-pipeline/CrmPipelineSalesPerformanceDashboard';
+import CrmLeadOutcomeRibbon, {
+  crmLeadHasOutcomeRibbon,
+} from '@/components/crm-pipeline/CrmLeadOutcomeRibbon';
+import {
+  CrmPipelineHostProvider,
+  ERP_CRM_HOST_CONFIG,
+  useCrmPipelineHost,
+  type CrmPipelineHostConfig,
+} from '@/components/crm-pipeline/CrmPipelineHostContext';
+import { useCrmPipelinePortalChrome } from '@/components/crm-pipeline/CrmPipelinePortalChromeContext';
+import { isOutsourceUser } from '@/lib/portalAccess';
 import CrmO2dWonModal from '@/components/crm-pipeline/CrmO2dWonModal';
 import CrmPipelineOpportunityCostingEditor from '@/components/crm-pipeline/CrmPipelineOpportunityCostingEditor';
 import {
@@ -607,11 +618,29 @@ function StageLeadScrollSentinel({
   return <div ref={ref} className="h-1 w-full shrink-0" aria-hidden />;
 }
 
-export default function CrmPipelinePage() {
+function CrmPipelinePageShell({ children }: { children: ReactNode }) {
+  const { useErpLayout } = useCrmPipelineHost();
+  if (useErpLayout) return <LayoutWrapper>{children}</LayoutWrapper>;
+  return <div className="flex flex-col flex-1 min-h-0 w-full">{children}</div>;
+}
+
+export function CrmPipelinePageContent() {
   const router = useRouter();
   const toast = useToast();
   const toastRef = useRef(toast);
   toastRef.current = toast;
+  const host = useCrmPipelineHost();
+  const {
+    apiBase,
+    pageTitle,
+    showPipelineDashboard,
+    showSalesPerformance,
+    pipelineCreatePolicy,
+    strictPipelineAccess,
+    requireOutsourceRole,
+    plannedEditPolicy,
+  } = host;
+  const { toolbarEnd } = useCrmPipelinePortalChrome();
 
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -629,6 +658,12 @@ export default function CrmPipelinePage() {
   const [search, setSearch] = useState('');
   const [stageLeadVisible, setStageLeadVisible] = useState<Record<string, number>>({});
   const [viewMode, setViewMode] = useState<'board' | 'pipelineDashboard' | 'salesPerformance'>('board');
+
+  useEffect(() => {
+    if (!showPipelineDashboard && !showSalesPerformance && viewMode !== 'board') {
+      setViewMode('board');
+    }
+  }, [showPipelineDashboard, showSalesPerformance, viewMode]);
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
   const [pipelineDropdownOpen, setPipelineDropdownOpen] = useState(false);
   const [stageMenuAnchor, setStageMenuAnchor] = useState<{ top: number; left: number } | null>(null);
@@ -737,6 +772,21 @@ export default function CrmPipelinePage() {
     [currentUser?.role_name]
   );
 
+  const canCreatePipeline = useMemo(() => {
+    if (pipelineCreatePolicy === 'any_authenticated') return Boolean(currentUser?.username);
+    return isPipelineAdmin;
+  }, [pipelineCreatePolicy, isPipelineAdmin, currentUser?.username]);
+
+  const pipelineAccessSuffix = useCallback(() => {
+    if (!strictPipelineAccess || !currentUser?.username) return '';
+    return `&username=${encodeURIComponent(currentUser.username)}`;
+  }, [strictPipelineAccess, currentUser?.username]);
+
+  const isPipelineAdminEffective = strictPipelineAccess ? false : isPipelineAdmin;
+
+  const canEditSalesPerformancePlanned =
+    plannedEditPolicy === 'authenticated' ? Boolean(currentUser?.username) : isPipelineAdmin;
+
   const loadPipelines = useCallback(
     async (user?: { username?: string; role_name?: string } | null): Promise<string> => {
       const u = user ?? currentUser;
@@ -744,7 +794,7 @@ export default function CrmPipelinePage() {
       if (u?.username) qs.set('username', String(u.username));
       if (u?.role_name) qs.set('role', String(u.role_name));
       const res = await fetchCrmApi(
-        qs.toString() ? `/api/crm-pipeline/pipelines?${qs}` : '/api/crm-pipeline/pipelines'
+        qs.toString() ? `${apiBase}/pipelines?${qs}` : `${apiBase}/pipelines`
       );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to load pipelines');
@@ -760,16 +810,17 @@ export default function CrmPipelinePage() {
       });
       return resolvedId;
     },
-    [currentUser]
+    [currentUser, apiBase]
   );
 
   const loadBoard = useCallback(async (pipelineId: string) => {
     if (!pipelineId) return;
     const mine = myOnly && currentUser?.username ? currentUser.username : undefined;
+    const accessQ = pipelineAccessSuffix();
     const [stRes, opRes] = await Promise.all([
-      fetchCrmApi(`/api/crm-pipeline/stages?pipelineId=${encodeURIComponent(pipelineId)}`),
+      fetchCrmApi(`${apiBase}/stages?pipelineId=${encodeURIComponent(pipelineId)}${accessQ}`),
       fetchCrmApi(
-        `/api/crm-pipeline/opportunities?pipelineId=${encodeURIComponent(pipelineId)}&outcome=open${mine ? `&mine=${encodeURIComponent(mine)}` : ''}`
+        `${apiBase}/opportunities?pipelineId=${encodeURIComponent(pipelineId)}&outcome=board${mine ? `&mine=${encodeURIComponent(mine)}` : ''}${accessQ}`
       ),
     ]);
     const stData = await stRes.json();
@@ -780,7 +831,7 @@ export default function CrmPipelinePage() {
     setOpportunities(opData.opportunities || []);
     setOpenActivities(opData.openActivities || {});
     setStageLeadVisible({});
-  }, [myOnly, currentUser?.username]);
+  }, [myOnly, currentUser?.username, apiBase, pipelineAccessSuffix]);
 
   const loadMoreStageLeads = useCallback((stageId: string) => {
     setStageLeadVisible((prev) => ({
@@ -790,10 +841,12 @@ export default function CrmPipelinePage() {
   }, []);
 
   const loadActivities = useCallback(async (oppId: string) => {
-    const res = await fetch(`/api/crm-pipeline/activities?opportunityId=${encodeURIComponent(oppId)}`);
+    const res = await fetch(
+      `${apiBase}/activities?opportunityId=${encodeURIComponent(oppId)}${pipelineAccessSuffix()}`
+    );
     const data = await res.json();
     if (res.ok) setActivities(data.activities || []);
-  }, []);
+  }, [apiBase, pipelineAccessSuffix]);
 
   useEffect(() => {
     setCustomTagNames(readCustomCrmPipelineTags());
@@ -863,6 +916,10 @@ export default function CrmPipelinePage() {
         const auth = await authRes.json();
         if (!auth.authenticated) {
           router.push('/login');
+          return;
+        }
+        if (requireOutsourceRole && !isOutsourceUser(auth.user?.role_name)) {
+          router.replace('/dashboard');
           return;
         }
         setCurrentUser(auth.user);
@@ -1010,9 +1067,9 @@ export default function CrmPipelinePage() {
     return userCanManageCrmPipeline(
       selectedPipeline,
       currentUser.username,
-      isPipelineAdmin
+      isPipelineAdminEffective
     );
-  }, [selectedPipeline, currentUser?.username, isPipelineAdmin]);
+  }, [selectedPipeline, currentUser?.username, isPipelineAdminEffective]);
 
   const toggleUsernameInAccessList = useCallback(
     (username: string, setter: Dispatch<SetStateAction<string[]>>) => {
@@ -1032,7 +1089,7 @@ export default function CrmPipelinePage() {
       const target = pipeline ?? selectedPipeline;
       if (!target) return;
       if (
-        !userCanManageCrmPipeline(target, currentUser?.username || '', isPipelineAdmin)
+        !userCanManageCrmPipeline(target, currentUser?.username || '', isPipelineAdminEffective)
       ) {
         return;
       }
@@ -1044,7 +1101,7 @@ export default function CrmPipelinePage() {
       setEditPipelineAccessUsernames(parsePipelineAccessUsernames(target));
       setShowEditPipeline(true);
     },
-    [selectedPipeline, selectedPipelineId, currentUser?.username, isPipelineAdmin]
+    [selectedPipeline, selectedPipelineId, currentUser?.username, isPipelineAdminEffective]
   );
 
   const renderPipelineUserAccessPicker = (
@@ -1199,10 +1256,23 @@ export default function CrmPipelinePage() {
 
   useEffect(() => {
     if (!showNewPipeline && !showEditPipeline) return;
-    if (showNewPipeline && !isPipelineAdmin) return;
+    if (showNewPipeline && !canCreatePipeline) return;
     let cancelled = false;
     (async () => {
       try {
+        if (strictPipelineAccess && currentUser?.username) {
+          setPipelineUserOptions([
+            {
+              username: currentUser.username,
+              full_name: currentUser.full_name,
+              role_name: currentUser.role_name,
+            },
+          ]);
+          if (showNewPipeline) {
+            setNewPipelineAccessUsernames([currentUser.username]);
+          }
+          return;
+        }
         const res = await fetch('/api/users');
         const data = await res.json();
         if (!res.ok || cancelled) return;
@@ -1229,7 +1299,7 @@ export default function CrmPipelinePage() {
     return () => {
       cancelled = true;
     };
-  }, [showNewPipeline, showEditPipeline, isPipelineAdmin, currentUser?.username]);
+  }, [showNewPipeline, showEditPipeline, canCreatePipeline, currentUser?.username, strictPipelineAccess, currentUser?.full_name, currentUser?.role_name]);
 
   const handleSavePipelineSettings = async () => {
     if (!selectedPipelineId || !editPipelineName.trim()) {
@@ -1243,7 +1313,7 @@ export default function CrmPipelinePage() {
     if (savingPipelineSettings) return;
     setSavingPipelineSettings(true);
     try {
-      const res = await fetch('/api/crm-pipeline/pipelines', {
+      const res = await fetch(`${apiBase}/pipelines`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1267,8 +1337,8 @@ export default function CrmPipelinePage() {
 
   const handleCreatePipeline = async () => {
     if (!newPipelineName.trim()) return;
-    if (!isPipelineAdmin) {
-      toast.error('Only admins can create pipelines');
+    if (!canCreatePipeline) {
+      toast.error('You cannot create pipelines');
       return;
     }
     if (newPipelineAccessUsernames.length === 0) {
@@ -1278,7 +1348,7 @@ export default function CrmPipelinePage() {
     if (creatingPipeline) return;
     setCreatingPipeline(true);
     try {
-      const res = await fetch('/api/crm-pipeline/pipelines', {
+      const res = await fetch(`${apiBase}/pipelines`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1320,7 +1390,7 @@ export default function CrmPipelinePage() {
         setShowNewPipeline(true);
         return;
       }
-      const res = await fetch('/api/crm-pipeline/stages', {
+      const res = await fetch(`${apiBase}/stages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pipelineId, name }),
@@ -1348,7 +1418,7 @@ export default function CrmPipelinePage() {
     if (quickAddingOpp) return;
     setQuickAddingOpp(true);
     try {
-      const res = await fetch('/api/crm-pipeline/opportunities', {
+      const res = await fetch(`${apiBase}/opportunities`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1401,7 +1471,7 @@ export default function CrmPipelinePage() {
     setMovingOppId(oppId);
     setMovingToStageId(stageId);
     try {
-      const res = await fetch('/api/crm-pipeline/opportunities', {
+      const res = await fetch(`${apiBase}/opportunities`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: oppId, stage_id: stageId, user: userPayload }),
@@ -1436,7 +1506,7 @@ export default function CrmPipelinePage() {
     );
     if (!hasChange) return true;
     try {
-      const res = await fetch('/api/crm-pipeline/opportunities', {
+      const res = await fetch(`${apiBase}/opportunities`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: oppId, user: userPayload, ...updates }),
@@ -1504,7 +1574,7 @@ export default function CrmPipelinePage() {
     }
     setSubmittingLead(true);
     try {
-      const res = await fetch('/api/crm-pipeline/opportunities', {
+      const res = await fetch(`${apiBase}/opportunities`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: selectedOpp.id, user: userPayload, batchSubmit: true, ...updates }),
@@ -1531,7 +1601,7 @@ export default function CrmPipelinePage() {
     if (deletingOppId) return;
     setDeletingOppId(opp.id);
     try {
-      const res = await fetch('/api/crm-pipeline/opportunities', {
+      const res = await fetch(`${apiBase}/opportunities`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: opp.id, user: userPayload, outcome: 'deleted' }),
@@ -1643,7 +1713,7 @@ export default function CrmPipelinePage() {
     if (!selectedOpp || !noteText.trim() || submittingNote) return;
     setSubmittingNote(true);
     try {
-      const res = await fetch('/api/crm-pipeline/activities', {
+      const res = await fetch(`${apiBase}/activities`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1671,7 +1741,7 @@ export default function CrmPipelinePage() {
     const summary = type.charAt(0).toUpperCase() + type.slice(1);
     setSchedulingActivity(true);
     try {
-      const res = await fetch('/api/crm-pipeline/activities', {
+      const res = await fetch(`${apiBase}/activities`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1761,7 +1831,7 @@ export default function CrmPipelinePage() {
     if (!selectedOpp) return;
     const type = activityType;
     const summary = type.charAt(0).toUpperCase() + type.slice(1);
-    const res = await fetch('/api/crm-pipeline/activities', {
+    const res = await fetch(`${apiBase}/activities`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1785,7 +1855,7 @@ export default function CrmPipelinePage() {
     setUpdatingActivityId(activityInlineId);
     try {
       const type = activityInlineDraft.activity_type;
-      const res = await fetch('/api/crm-pipeline/activities', {
+      const res = await fetch(`${apiBase}/activities`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1829,7 +1899,7 @@ export default function CrmPipelinePage() {
     }
     setMarkingActivityId(activityId);
     try {
-      const res = await fetch('/api/crm-pipeline/activities', {
+      const res = await fetch(`${apiBase}/activities`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ activityId, user: userPayload, remark }),
@@ -1874,7 +1944,7 @@ export default function CrmPipelinePage() {
     if (renamingStageId) return;
     setRenamingStageId(stageId);
     try {
-      const res = await fetch('/api/crm-pipeline/stages', {
+      const res = await fetch(`${apiBase}/stages`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ stageId, name }),
@@ -1907,7 +1977,7 @@ export default function CrmPipelinePage() {
     try {
       await Promise.all(
         reordered.map((s) =>
-          fetch('/api/crm-pipeline/stages', {
+          fetch(`${apiBase}/stages`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ stageId: s.id, sequence: s.sequence }),
@@ -1949,7 +2019,7 @@ export default function CrmPipelinePage() {
     if (deletingStageId) return;
     setDeletingStageId(stageId);
     try {
-      const res = await fetch('/api/crm-pipeline/stages', {
+      const res = await fetch(`${apiBase}/stages`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ stageId, pipelineId: selectedPipelineId, action: 'delete' }),
@@ -1968,21 +2038,23 @@ export default function CrmPipelinePage() {
 
   if (loading) {
     return (
-      <LayoutWrapper>
+      <CrmPipelinePageShell>
         <div className="flex items-center justify-center min-h-[50vh] text-slate-500">Loading CRM Pipeline…</div>
-      </LayoutWrapper>
+      </CrmPipelinePageShell>
     );
   }
 
   return (
-    <LayoutWrapper>
-      <div className="flex flex-col h-[calc(100vh-4rem)] min-h-0 bg-[var(--theme-light)] dark:bg-slate-900">
-        <div className={`flex flex-wrap items-center gap-3 px-4 py-2.5 border-b ${LIGHT_BORDER} bg-white/90 dark:bg-slate-900/90`}>
+    <CrmPipelinePageShell>
+      <div
+        className={`flex flex-col min-h-0 bg-[var(--theme-light)] dark:bg-slate-900 ${host.useErpLayout ? 'h-[calc(100vh-4rem)]' : 'h-[100dvh]'}`}
+      >
+        <div className={`flex flex-wrap items-center gap-3 w-full px-4 py-2.5 border-b ${LIGHT_BORDER} bg-white/90 dark:bg-slate-900/90`}>
           <h1 className="text-sm font-black uppercase tracking-widest text-slate-700 dark:text-slate-200 shrink-0">
-            CRM Pipeline
+            {pageTitle}
           </h1>
 
-          {!isPipelineAdmin && pipelines.length <= 1 ? (
+          {!canCreatePipeline && pipelines.length <= 1 ? (
             <div
               className={`flex items-center gap-2 shrink-0 pl-3 pr-2 py-2 rounded-lg text-sm font-bold ${LIGHT_SURFACE} max-w-[16rem]`}
               title={selectedPipeline?.name || 'Pipeline'}
@@ -2038,7 +2110,7 @@ export default function CrmPipelinePage() {
                     const canEditRow = userCanManageCrmPipeline(
                       p,
                       currentUser?.username || '',
-                      isPipelineAdmin
+                      isPipelineAdminEffective
                     );
                     return (
                       <div
@@ -2077,7 +2149,7 @@ export default function CrmPipelinePage() {
                       </div>
                     );
                   })}
-                  {isPipelineAdmin && (
+                  {canCreatePipeline && (
                     <div className="border-t border-slate-100 dark:border-slate-700 mt-1 pt-1">
                       <button
                         type="button"
@@ -2318,7 +2390,8 @@ export default function CrmPipelinePage() {
             <div className="flex-1 min-w-0" aria-hidden />
           )}
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 ml-auto">
+            {showPipelineDashboard ? (
             <button
               type="button"
               onClick={() =>
@@ -2331,6 +2404,8 @@ export default function CrmPipelinePage() {
               <LayoutDashboard size={18} className="text-[var(--theme-primary)]" />
               Pipeline Dashboard
             </button>
+            ) : null}
+            {showSalesPerformance ? (
             <button
               type="button"
               onClick={() =>
@@ -2343,7 +2418,8 @@ export default function CrmPipelinePage() {
               <LineChart size={18} className="text-[var(--theme-primary)]" />
               Sales Performance
             </button>
-            {viewMode !== 'board' ? (
+            ) : null}
+            {viewMode !== 'board' && (showPipelineDashboard || showSalesPerformance) ? (
               <button
                 type="button"
                 onClick={() => setViewMode('board')}
@@ -2351,6 +2427,11 @@ export default function CrmPipelinePage() {
               >
                 Back to Stages
               </button>
+            ) : null}
+            {toolbarEnd ? (
+              <div className="flex items-center gap-2 pl-3 ml-1 border-l border-slate-200/80 dark:border-slate-600">
+                {toolbarEnd}
+              </div>
             ) : null}
           </div>
         </div>
@@ -2366,7 +2447,7 @@ export default function CrmPipelinePage() {
             pipelines={pipelines}
             myOnly={myOnly}
             currentUsername={currentUser?.username}
-            canEditPlanned={isPipelineAdmin}
+            canEditPlanned={canEditSalesPerformancePlanned}
             currentUserRole={currentUser?.role_name}
           />
         ) : (
@@ -2636,6 +2717,7 @@ export default function CrmPipelinePage() {
                             );
                           }
                           const opp = row.opp;
+                    const hasOutcomeRibbon = crmLeadHasOutcomeRibbon(opp.outcome);
                     const tags = parseTags(opp.tags);
                     const openAct = openActivities[opp.id];
                     const fuBucket = followUpBucket(openAct?.due_date);
@@ -2661,12 +2743,21 @@ export default function CrmPipelinePage() {
                         }}
                         className={`${LEAD_CARD} relative ${leadCardFollowUpSurface(fuBucket)} ${
                           stack ? 'border-0 rounded-none shadow-none hover:shadow-none' : ''
-                        } ${dragOppId === opp.id ? 'opacity-50 ring-2 ring-[var(--theme-primary)]/40' : ''}`}
+                        } ${dragOppId === opp.id ? 'opacity-50 ring-2 ring-[var(--theme-primary)]/40' : ''} ${
+                          String(opp.outcome || '').toLowerCase() === 'won'
+                            ? 'ring-1 ring-emerald-400/50'
+                            : String(opp.outcome || '').toLowerCase() === 'lost'
+                              ? 'ring-1 ring-red-400/45'
+                              : ''
+                        }`}
                       >
-                        <div
-                          aria-hidden
-                          className={`pointer-events-none absolute -top-[4.25rem] -right-[4.25rem] w-[8.5rem] h-[8.5rem] rounded-full ${leadCardCornerBubbleClass(fuBucket)}`}
-                        />
+                        <CrmLeadOutcomeRibbon outcome={opp.outcome} />
+                        {!hasOutcomeRibbon ? (
+                          <div
+                            aria-hidden
+                            className={`pointer-events-none absolute -top-[4.25rem] -right-[4.25rem] w-[8.5rem] h-[8.5rem] rounded-full ${leadCardCornerBubbleClass(fuBucket)}`}
+                          />
+                        ) : null}
                         <div className="relative z-[1] flex items-start gap-1 mb-0.5">
                           <Briefcase
                             size={14}
@@ -2737,24 +2828,22 @@ export default function CrmPipelinePage() {
                             </span>
                           </div>
                         )}
-                        {crmExpectedRevenueOf(opp) > 0 && (
-                          <div className="text-[10px] font-bold text-sky-800 dark:text-sky-200 mt-1.5 flex items-center gap-1">
-                            <IndianRupee size={11} />
-                            Exp {formatInr(crmExpectedRevenueOf(opp)).replace('₹', '').trim()}
-                          </div>
-                        )}
-                        {crmRevenueOf(opp) > 0 && (
-                          <div className="text-[10px] font-bold text-emerald-700 mt-0.5 flex items-center gap-1">
-                            <IndianRupee size={11} />
-                            {formatInr(crmRevenueOf(opp)).replace('₹', '').trim()}
-                          </div>
-                        )}
-                        {String(opp.costing ?? '').trim() !== '' && (
-                          <div className="text-[10px] font-semibold text-amber-800 dark:text-amber-200 mt-1 flex items-center gap-1">
-                            <IndianRupee size={11} />
-                            {Number(opp.costing) > 0
-                              ? `Cost ${formatInr(opp.costing).replace('₹', '').trim()}`
-                              : `Cost: ${opp.costing}`}
+                        {(crmRevenueOf(opp) > 0 || String(opp.costing ?? '').trim() !== '') && (
+                          <div className="mt-1.5 flex items-center gap-3 flex-wrap text-[10px] font-bold">
+                            {crmRevenueOf(opp) > 0 && (
+                              <span className="inline-flex items-center gap-0.5 text-emerald-700 dark:text-emerald-400 tabular-nums">
+                                <IndianRupee size={11} />
+                                {formatInr(crmRevenueOf(opp)).replace('₹', '').trim()}
+                              </span>
+                            )}
+                            {String(opp.costing ?? '').trim() !== '' && (
+                              <span className="inline-flex items-center gap-0.5 text-amber-800 dark:text-amber-200 font-semibold tabular-nums">
+                                <IndianRupee size={11} />
+                                {Number(opp.costing) > 0
+                                  ? `Cost ${formatInr(opp.costing).replace('₹', '').trim()}`
+                                  : `Cost: ${opp.costing}`}
+                              </span>
+                            )}
                           </div>
                         )}
                       </div>
@@ -2820,7 +2909,7 @@ export default function CrmPipelinePage() {
       </div>
 
       <AnimatePresence>
-        {showNewPipeline && isPipelineAdmin && (
+        {showNewPipeline && canCreatePipeline && (
           <Modal onClose={() => setShowNewPipeline(false)} title="New pipeline">
             <input
               className="w-full border rounded-lg px-3 py-2 text-sm mb-3"
@@ -3973,7 +4062,15 @@ export default function CrmPipelinePage() {
           `,
         }}
       />
-    </LayoutWrapper>
+    </CrmPipelinePageShell>
+  );
+}
+
+export default function CrmPipelinePage() {
+  return (
+    <CrmPipelineHostProvider config={ERP_CRM_HOST_CONFIG}>
+      <CrmPipelinePageContent />
+    </CrmPipelineHostProvider>
   );
 }
 

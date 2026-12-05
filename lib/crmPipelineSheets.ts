@@ -844,8 +844,12 @@ export async function getCrmOpportunities(
   return rows
     .filter((o) => String(o.pipeline_id) === String(pipelineId))
     .filter((o) => {
-      if (options?.outcome) return String(o.outcome || 'open') === options.outcome;
-      return true;
+      const oc = String(o.outcome || 'open').trim().toLowerCase();
+      const f = String(options?.outcome || '').trim().toLowerCase();
+      if (!f) return true;
+      if (f === 'board') return oc === 'open' || oc === 'won' || oc === 'lost';
+      if (f === 'all') return oc !== 'deleted';
+      return oc === f;
     })
     .filter((o) => {
       if (!options?.mine) return true;
