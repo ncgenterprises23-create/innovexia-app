@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import LayoutWrapper from '@/components/LayoutWrapper';
 import CrmPipelineDashboard from '@/components/crm-pipeline/CrmPipelineDashboard';
 import CrmPipelineSalesPerformanceDashboard from '@/components/crm-pipeline/CrmPipelineSalesPerformanceDashboard';
+import CrmPipelineKitView from '@/components/crm-pipeline/CrmPipelineKitView';
 import CrmLeadOutcomeRibbon, {
   crmLeadHasOutcomeRibbon,
 } from '@/components/crm-pipeline/CrmLeadOutcomeRibbon';
@@ -21,10 +22,14 @@ import { isOutsourceUser } from '@/lib/portalAccess';
 import CrmO2dWonModal from '@/components/crm-pipeline/CrmO2dWonModal';
 import CrmPipelineOpportunityCostingEditor from '@/components/crm-pipeline/CrmPipelineOpportunityCostingEditor';
 import {
-  crmOpportunityCostingTotal,
   formatCrmCostingItemsForTimeline,
   formatCrmCostingTotalTimeline,
 } from '@/lib/crmOpportunityCosting';
+import {
+  replaceKitNameInCell,
+  toggleKitInList,
+  type CrmKitCatalogRow,
+} from '@/lib/crmPipelineKit';
 import { ensureSessionId } from '@/utils/session';
 import { useToast } from '@/components/ToastProvider';
 import Icon from '@/components/Icon';
@@ -61,6 +66,7 @@ import {
   Loader2,
   LayoutDashboard,
   LineChart,
+  Package,
   Users,
   type LucideIcon,
 } from 'lucide-react';
@@ -190,6 +196,7 @@ type Opportunity = {
   notes?: string;
   card_color?: string;
   outcome?: string;
+  kit_names?: string;
   created_at?: string;
   updated_at?: string;
 };
@@ -635,6 +642,7 @@ export function CrmPipelinePageContent() {
     pageTitle,
     showPipelineDashboard,
     showSalesPerformance,
+    showKitView,
     pipelineCreatePolicy,
     strictPipelineAccess,
     requireOutsourceRole,
@@ -657,13 +665,20 @@ export function CrmPipelinePageContent() {
   const [boardGroupBy, setBoardGroupBy] = useState<CrmBoardGroupBy>('none');
   const [search, setSearch] = useState('');
   const [stageLeadVisible, setStageLeadVisible] = useState<Record<string, number>>({});
-  const [viewMode, setViewMode] = useState<'board' | 'pipelineDashboard' | 'salesPerformance'>('board');
+  const [viewMode, setViewMode] = useState<'board' | 'pipelineDashboard' | 'salesPerformance' | 'kit'>(
+    'board'
+  );
+  const [kitCatalog, setKitCatalog] = useState<CrmKitCatalogRow[]>([]);
+  const [kitsLoading, setKitsLoading] = useState(false);
+  const [submittingKits, setSubmittingKits] = useState(false);
+  const [addingKit, setAddingKit] = useState(false);
+  const [savingKitId, setSavingKitId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!showPipelineDashboard && !showSalesPerformance && viewMode !== 'board') {
-      setViewMode('board');
-    }
-  }, [showPipelineDashboard, showSalesPerformance, viewMode]);
+    if (viewMode === 'pipelineDashboard' && !showPipelineDashboard) setViewMode('board');
+    if (viewMode === 'salesPerformance' && !showSalesPerformance) setViewMode('board');
+    if (viewMode === 'kit' && !showKitView) setViewMode('board');
+  }, [showPipelineDashboard, showSalesPerformance, showKitView, viewMode]);
   const [filterPanelOpen, setFilterPanelOpen] = useState(false);
   const [pipelineDropdownOpen, setPipelineDropdownOpen] = useState(false);
   const [stageMenuAnchor, setStageMenuAnchor] = useState<{ top: number; left: number } | null>(null);
@@ -945,7 +960,7 @@ export function CrmPipelinePageContent() {
   }, [search, myOnly, filterUnassigned, fieldFilters, boardGroupBy, stageFollowUpFilters]);
 
   useEffect(() => {
-    if (!selectedPipelineId || viewMode !== 'board') return;
+    if (!selectedPipelineId || (viewMode !== 'board' && viewMode !== 'kit')) return;
     let cancelled = false;
     loadBoard(selectedPipelineId).catch((e) => {
       if (cancelled) return;
@@ -960,6 +975,32 @@ export function CrmPipelinePageContent() {
       cancelled = true;
     };
   }, [selectedPipelineId, loadBoard, viewMode]);
+
+  const loadKitCatalog = useCallback(async () => {
+    setKitsLoading(true);
+    try {
+      const res = await fetch(`${apiBase}/kits`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to load kits');
+      setKitCatalog(
+        (data.kits || []).map((k: CrmKitCatalogRow) => ({
+          id: String(k.id),
+          name: String(k.name),
+          sequence: Number(k.sequence) || 0,
+        }))
+      );
+    } catch (e: unknown) {
+      console.error(e);
+      toastRef.current.error(e instanceof Error ? e.message : 'Failed to load kits');
+    } finally {
+      setKitsLoading(false);
+    }
+  }, [apiBase]);
+
+  useEffect(() => {
+    if (viewMode !== 'kit' || !showKitView) return;
+    void loadKitCatalog();
+  }, [viewMode, showKitView, loadKitCatalog]);
 
   useEffect(() => {
     if (selectedOpp) loadActivities(selectedOpp.id);
@@ -1187,6 +1228,13 @@ export function CrmPipelinePageContent() {
     if (!q) return list;
     return list.filter((o) => opportunityMatchesSearch(o, q));
   }, [opportunities, search, myOnly, filterUnassigned, fieldFilters, currentUser]);
+
+  const kitPartyRows = useMemo(
+    () => [...baseFilteredOpps].sort(compareOpportunitiesNewestFirst),
+    [baseFilteredOpps]
+  );
+
+  const kitCatalogOrder = useMemo(() => kitCatalog.map((k) => k.name), [kitCatalog]);
 
   const oppsByStageBase = useMemo(() => {
     const map: Record<string, Opportunity[]> = {};
@@ -1532,6 +1580,121 @@ export function CrmPipelinePageContent() {
     }
   };
 
+  const handleSubmitKitPending = async (
+    entries: { oppId: string; kitName: string }[]
+  ) => {
+    if (!entries.length || submittingKits) return;
+    setSubmittingKits(true);
+    try {
+      const byOpp = new Map<string, string[]>();
+      for (const { oppId, kitName } of entries) {
+        const list = byOpp.get(oppId) ?? [];
+        list.push(kitName);
+        byOpp.set(oppId, list);
+      }
+      let saved = 0;
+      for (const [oppId, kitNames] of byOpp) {
+        const opp = opportunities.find((o) => o.id === oppId);
+        if (!opp) continue;
+        let next = opp.kit_names;
+        for (const kitName of kitNames) {
+          next = toggleKitInList(next, kitName, true, kitCatalogOrder);
+        }
+        const ok = await patchLead(oppId, { kit_names: next }, opp);
+        if (ok) saved += kitNames.length;
+      }
+      if (saved > 0) {
+        toast.success(
+          saved === 1 ? '1 kit submitted' : `${saved} kits submitted`
+        );
+      }
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : 'Failed to submit kits');
+    } finally {
+      setSubmittingKits(false);
+    }
+  };
+
+  const handleAddKit = async (name: string) => {
+    if (addingKit) return;
+    setAddingKit(true);
+    try {
+      const res = await fetch(`${apiBase}/kits`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to add kit');
+      toast.success(`Kit “${data.kit?.name || name}” added`);
+      await loadKitCatalog();
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : 'Failed to add kit');
+    } finally {
+      setAddingKit(false);
+    }
+  };
+
+  const refreshKitPartiesFromBoard = async () => {
+    if (selectedPipelineId) await loadBoard(selectedPipelineId);
+  };
+
+  const handleRenameKit = async (kitId: string, name: string) => {
+    const prev = kitCatalog.find((k) => k.id === kitId);
+    if (!prev || savingKitId) return;
+    setSavingKitId(kitId);
+    try {
+      const res = await fetch(`${apiBase}/kits`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: kitId, name }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to rename kit');
+      const oldName = prev.name;
+      setOpportunities((opps) =>
+        opps.map((o) => ({
+          ...o,
+          kit_names: replaceKitNameInCell(o.kit_names, oldName, name),
+        }))
+      );
+      toast.success('Kit renamed');
+      await loadKitCatalog();
+      await refreshKitPartiesFromBoard();
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : 'Failed to rename kit');
+    } finally {
+      setSavingKitId(null);
+    }
+  };
+
+  const handleDeleteKit = async (kitId: string, kitName: string) => {
+    if (savingKitId) return;
+    setSavingKitId(kitId);
+    try {
+      const res = await fetch(`${apiBase}/kits`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: kitId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to delete kit');
+      setOpportunities((opps) =>
+        opps.map((o) => ({
+          ...o,
+          kit_names: replaceKitNameInCell(o.kit_names, kitName, null),
+        }))
+      );
+      toast.success('Kit deleted');
+      await loadKitCatalog();
+      await refreshKitPartiesFromBoard();
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : 'Failed to delete kit');
+    } finally {
+      setSavingKitId(null);
+    }
+  };
+
   const submitLeadUpdates = async () => {
     if (!selectedOpp || !oppDraft) return;
     const base = buildOppDraftFrom(selectedOpp);
@@ -1555,21 +1718,6 @@ export function CrmPipelinePageContent() {
     if (oppDraft.notes !== base.notes) updates.notes = oppDraft.notes;
     if (Object.keys(updates).length === 0) {
       toast.info('No changes to save');
-      return;
-    }
-    const draftRevenue = Number(oppDraft.revenue);
-    const revenueOk = Number.isFinite(draftRevenue) && draftRevenue > 0;
-    const costingOk =
-      crmOpportunityCostingTotal({
-        costing: oppDraft.costing,
-        costing_items: oppDraft.costing_items,
-      }) > 0;
-    if (!revenueOk) {
-      toast.error('Fill Revenue on this lead before you can Submit.');
-      return;
-    }
-    if (!costingOk) {
-      toast.error('Fill Costing on this lead before you can Submit.');
       return;
     }
     setSubmittingLead(true);
@@ -1633,47 +1781,13 @@ export function CrmPipelinePageContent() {
     closeStageMenu();
   };
 
-  const revenueFilledForWon = (opp: Opportunity | null, draft: OppDraft | null): boolean => {
-    const draftVal = draft ? Number(draft.revenue) : NaN;
-    if (Number.isFinite(draftVal) && draftVal > 0) return true;
-    const saved = opp ? Number(opp.revenue) : NaN;
-    return Number.isFinite(saved) && saved > 0;
-  };
-
-  const costingFilledForWon = (opp: Opportunity | null, draft: OppDraft | null): boolean => {
-    if (draft) {
-      const fromDraft = crmOpportunityCostingTotal({
-        costing: draft.costing,
-        costing_items: draft.costing_items,
-      });
-      if (fromDraft > 0) return true;
-    }
-    return opp ? crmOpportunityCostingTotal(opp) > 0 : false;
-  };
-
   const openWonO2dFlow = () => {
     if (!selectedOpp || settingOutcome) return;
-    if (!revenueFilledForWon(selectedOpp, oppDraft)) {
-      toast.error('Fill Revenue on this lead before you can mark it Won.');
-      return;
-    }
-    if (!costingFilledForWon(selectedOpp, oppDraft)) {
-      toast.error('Fill Costing on this lead before you can mark it Won.');
-      return;
-    }
     setO2dWonModalOpen(true);
   };
 
   const completeWonAfterO2d = async (): Promise<boolean> => {
     if (!selectedOpp) return false;
-    if (!revenueFilledForWon(selectedOpp, oppDraft)) {
-      toast.error('Fill Revenue on this lead before you can mark it Won.');
-      return false;
-    }
-    if (!costingFilledForWon(selectedOpp, oppDraft)) {
-      toast.error('Fill Costing on this lead before you can mark it Won.');
-      return false;
-    }
     setSettingOutcome('won');
     try {
       const ok = await patchLead(
@@ -2429,7 +2543,19 @@ export function CrmPipelinePageContent() {
               Sales Performance
             </button>
             ) : null}
-            {viewMode !== 'board' && (showPipelineDashboard || showSalesPerformance) ? (
+            {showKitView ? (
+            <button
+              type="button"
+              onClick={() => setViewMode((m) => (m === 'kit' ? 'board' : 'kit'))}
+              className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-bold ${LIGHT_SURFACE} ${DASH_SHADOW} ${
+                viewMode === 'kit' ? 'ring-2 ring-[var(--theme-primary)]/50' : ''
+              }`}
+            >
+              <Package size={18} className="text-[var(--theme-primary)]" />
+              Kit
+            </button>
+            ) : null}
+            {viewMode !== 'board' && (showPipelineDashboard || showSalesPerformance || showKitView) ? (
               <button
                 type="button"
                 onClick={() => setViewMode('board')}
@@ -2446,7 +2572,21 @@ export function CrmPipelinePageContent() {
           </div>
         </div>
 
-        {viewMode === 'pipelineDashboard' ? (
+        {viewMode === 'kit' ? (
+          <CrmPipelineKitView
+            parties={kitPartyRows}
+            kits={kitCatalog}
+            kitsLoading={kitsLoading}
+            pipelineName={selectedPipeline?.name}
+            submittingKits={submittingKits}
+            addingKit={addingKit}
+            savingKitId={savingKitId}
+            onSubmitPending={handleSubmitKitPending}
+            onAddKit={handleAddKit}
+            onRenameKit={handleRenameKit}
+            onDeleteKit={handleDeleteKit}
+          />
+        ) : viewMode === 'pipelineDashboard' ? (
           <CrmPipelineDashboard
             pipelines={pipelines}
             myOnly={myOnly}

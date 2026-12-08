@@ -9,6 +9,7 @@ export type CrmPipelineHostConfig = {
   useErpLayout: boolean;
   showPipelineDashboard: boolean;
   showSalesPerformance: boolean;
+  showKitView: boolean;
   /** Who may create a new pipeline board. */
   pipelineCreatePolicy: 'admin_only' | 'any_authenticated';
   /** When true, pipeline list never uses admin “see all” bypass. */
@@ -25,6 +26,7 @@ export const ERP_CRM_HOST_CONFIG: CrmPipelineHostConfig = {
   useErpLayout: true,
   showPipelineDashboard: true,
   showSalesPerformance: true,
+  showKitView: true,
   pipelineCreatePolicy: 'admin_only',
   strictPipelineAccess: false,
   requireOutsourceRole: false,
@@ -37,6 +39,7 @@ export const OUTSOURCE_CRM_HOST_CONFIG: CrmPipelineHostConfig = {
   useErpLayout: false,
   showPipelineDashboard: false,
   showSalesPerformance: true,
+  showKitView: false,
   pipelineCreatePolicy: 'any_authenticated',
   strictPipelineAccess: true,
   requireOutsourceRole: true,

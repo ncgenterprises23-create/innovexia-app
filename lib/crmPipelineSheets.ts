@@ -14,6 +14,14 @@ import {
   userCanAccessCrmPipeline,
   userCanManageCrmPipeline,
 } from '@/lib/crmPipelineAccess';
+import {
+  applyOpportunitySheetFieldAliases,
+  CRM_DEFAULT_KIT_NAMES,
+  CRM_KIT_NAMES_FIELD,
+  CRM_KIT_NAMES_SHEET_HEADER,
+  replaceKitNameInCell,
+  validateKitCatalogName,
+} from '@/lib/crmPipelineKit';
 
 export {
   parsePipelineAccessUsernames,
@@ -28,7 +36,11 @@ export const CRM_PIPELINE_SHEETS = {
   OPPORTUNITIES: 'CRM Opportunities',
   ACTIVITY_LOG: 'CRM Activity Log',
   SALES_PERFORMANCE_PLANNED: 'Sales Performance Planned',
+  /** Tab: one row per kit type (column A); optional id in column B. */
+  KIT_NAMES_LIST: 'Kit Names',
 } as const;
+
+export const KIT_NAMES_LIST_HEADERS = ['Kit Names', 'id'];
 
 export const SALES_PERFORMANCE_PLANNED_HEADERS = [
   'id',
@@ -101,6 +113,7 @@ const CRM_SHEET_DEFS: SheetDef[] = [
   { title: CRM_PIPELINE_SHEETS.OPPORTUNITIES, headers: [...OPPORTUNITY_HEADERS] },
   { title: CRM_PIPELINE_SHEETS.ACTIVITY_LOG, headers: ACTIVITY_HEADERS },
   { title: CRM_PIPELINE_SHEETS.SALES_PERFORMANCE_PLANNED, headers: SALES_PERFORMANCE_PLANNED_HEADERS },
+  { title: CRM_PIPELINE_SHEETS.KIT_NAMES_LIST, headers: KIT_NAMES_LIST_HEADERS },
 ];
 
 let ensureInFlight: Promise<void> | null = null;
@@ -130,6 +143,19 @@ const dashboardCache = new Map<string, DashboardCacheEntry>();
 
 const ACTIVITY_LOG_CACHE_MS = 60_000;
 let activityLogCache: { at: number; rows: any[] } | null = null;
+
+const KIT_CATALOG_CACHE_MS = 60_000;
+let kitCatalogCache: { at: number; kits: CrmKitCatalogItem[] } | null = null;
+
+export type CrmKitCatalogItem = {
+  id: string;
+  name: string;
+  sequence: number;
+};
+
+function invalidateCrmKitCatalogCache(): void {
+  kitCatalogCache = null;
+}
 
 function invalidateCrmPipelinesCache(): void {
   pipelinesCache = null;
@@ -319,6 +345,7 @@ async function ensureOpportunityOptionalColumns(sheets: any): Promise<void> {
     'costing',
     'costing_items',
     'revenue',
+    'Kit Names',
   ] as const;
   for (const colName of extra) {
     if (sheetHeaderColumnIndex(headers, colName) >= 0) continue;
@@ -381,11 +408,92 @@ export async function ensureCrmPipelineCore(): Promise<void> {
   await ensureCoreInFlight;
 }
 
+async function ensureKitNamesListLayout(sheets: any): Promise<void> {
+  const title = CRM_PIPELINE_SHEETS.KIT_NAMES_LIST;
+  const headerRes = await sheets.spreadsheets.values.get({
+    spreadsheetId: SPREADSHEET_ID,
+    range: `'${title}'!A1:B1`,
+  });
+  const row = (headerRes.data.values?.[0] || []) as string[];
+  if (!String(row[0] || '').trim()) {
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: SPREADSHEET_ID,
+      range: `'${title}'!A1`,
+      valueInputOption: 'RAW',
+      requestBody: { values: [[CRM_KIT_NAMES_SHEET_HEADER]] },
+    });
+  }
+  if (String(row[1] || '').trim().toLowerCase() !== 'id') {
+    await ensureSheetHasColumnCapacity(sheets, title, 2);
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: SPREADSHEET_ID,
+      range: `'${title}'!B1`,
+      valueInputOption: 'RAW',
+      requestBody: { values: [['id']] },
+    });
+  }
+}
+
+type KitNamesListRow = { rowIndex: number; id: string; name: string };
+
+async function readKitNamesListRows(sheets?: any): Promise<KitNamesListRow[]> {
+  const client = sheets ?? (await getGoogleSheetsClient());
+  await ensureKitNamesListLayout(client);
+  const res = await client.spreadsheets.values.get({
+    spreadsheetId: SPREADSHEET_ID,
+    range: `'${CRM_PIPELINE_SHEETS.KIT_NAMES_LIST}'!A:B`,
+  });
+  const all = res.data.values ?? [];
+  const out: KitNamesListRow[] = [];
+  for (let i = 0; i < all.length; i++) {
+    const sheetRow = i + 1;
+    const name = String(all[i]?.[0] ?? '').trim();
+    if (!name) continue;
+    if (sheetRow === 1 && name.toLowerCase() === CRM_KIT_NAMES_SHEET_HEADER.toLowerCase()) continue;
+    let id = String(all[i]?.[1] ?? '').trim();
+    if (!id) id = `kit-row-${sheetRow}`;
+    out.push({ rowIndex: sheetRow, id, name });
+  }
+  return out;
+}
+
+async function seedDefaultKitCatalogIfEmpty(sheets: any): Promise<void> {
+  await ensureKitNamesListLayout(sheets);
+  const rows = await readKitNamesListRows(sheets);
+  if (rows.length > 0) return;
+  for (let i = 0; i < CRM_DEFAULT_KIT_NAMES.length; i++) {
+    await appendRowWithClient(sheets, CRM_PIPELINE_SHEETS.KIT_NAMES_LIST, KIT_NAMES_LIST_HEADERS, {
+      [CRM_KIT_NAMES_SHEET_HEADER]: CRM_DEFAULT_KIT_NAMES[i],
+      id: sheetNewId('kit'),
+    });
+  }
+  invalidateCrmKitCatalogCache();
+}
+
+async function syncOpportunityKitNamesForCatalogChange(
+  oldName: string,
+  newName: string | null
+): Promise<void> {
+  const { rows } = await readSheetRows(CRM_PIPELINE_SHEETS.OPPORTUNITIES);
+  const pipelineIds = new Set<string>();
+  for (const row of rows) {
+    const raw = row[CRM_KIT_NAMES_SHEET_HEADER] ?? row.kit_names ?? '';
+    const next = replaceKitNameInCell(raw, oldName, newName);
+    if (next === String(raw ?? '')) continue;
+    await updateRowById(CRM_PIPELINE_SHEETS.OPPORTUNITIES, String(row.id), {
+      [CRM_KIT_NAMES_SHEET_HEADER]: next,
+    });
+    if (row.pipeline_id) pipelineIds.add(String(row.pipeline_id));
+  }
+  for (const pid of pipelineIds) invalidateCrmBoardCache(pid);
+}
+
 async function runEnsureCrmPipelineSheetsInitialized(): Promise<void> {
   await ensureCrmPipelineCore();
   const sheets = await getGoogleSheetsClient();
   await ensureOpportunityOptionalColumns(sheets);
   await seedDefaultPipelineIfEmpty(sheets);
+  await seedDefaultKitCatalogIfEmpty(sheets);
   (global as any)[ensuredKey] = true;
 }
 
@@ -535,6 +643,7 @@ function normalizeCrmOpportunityRow(row: Record<string, any>): Record<string, an
     state: pick('state', ['state', 'State']),
     country: pick('country', ['country', 'Country']),
     costing_items: normalizeCrmJsonStringField(row.costing_items),
+    kit_names: pick('kit_names', ['kit_names', 'Kit Names']),
   };
 }
 
@@ -885,6 +994,7 @@ const LOGGABLE_FIELDS = [
   'salesperson',
   'expected_closing',
   'notes',
+  'kit_names',
 ];
 
 export async function createCrmOpportunity(
@@ -952,8 +1062,9 @@ export async function updateCrmOpportunity(
   const existing = await getCrmOpportunityById(id);
   if (!existing) throw new Error('Opportunity not found');
 
+  const sheetUpdates = applyOpportunitySheetFieldAliases(updates) as Record<string, any>;
   const now = formatToSheetDate(new Date());
-  const merged: Record<string, any> = { ...updates, updated_at: now };
+  const merged: Record<string, any> = { ...sheetUpdates, updated_at: now };
   const skipFieldLog = options?.skipPerFieldActivityLog === true;
 
   if (updates.stage_id && String(updates.stage_id) !== String(existing.stage_id)) {
@@ -999,13 +1110,14 @@ export async function updateCrmOpportunity(
       if (updates[field] === undefined) continue;
       const oldVal = existing[field];
       const newVal = updates[field];
+      const logFieldName = field === CRM_KIT_NAMES_FIELD ? 'Kit Names' : field;
       if (String(oldVal ?? '') === String(newVal ?? '')) continue;
       await appendCrmPipelineLog({
         opportunity_id: id,
         pipeline_id: existing.pipeline_id,
         event_type: 'field_change',
-        summary: `${field} updated`,
-        field_name: field,
+        summary: `${logFieldName} updated`,
+        field_name: logFieldName,
         old_value: String(oldVal ?? ''),
         new_value: String(newVal ?? ''),
         user_id: user?.id ?? '',
@@ -1016,7 +1128,7 @@ export async function updateCrmOpportunity(
 
   await updateRowById(CRM_PIPELINE_SHEETS.OPPORTUNITIES, id, merged);
   invalidateCrmBoardCache(String(existing.pipeline_id));
-  return normalizeCrmOpportunityRow({ id, ...merged, ...updates });
+  return normalizeCrmOpportunityRow({ id, ...existing, ...updates, updated_at: now });
 }
 
 /** One sheet row + one activity log row for all changed lead fields (JSON payload in log body). */
@@ -1050,7 +1162,11 @@ export async function batchUpdateCrmOpportunityFields(
   for (const field of Object.keys(changed)) {
     patch[field] = merged[field];
   }
-  await updateRowById(CRM_PIPELINE_SHEETS.OPPORTUNITIES, id, patch);
+  await updateRowById(
+    CRM_PIPELINE_SHEETS.OPPORTUNITIES,
+    id,
+    applyOpportunitySheetFieldAliases(patch) as Record<string, unknown>
+  );
 
   await appendCrmPipelineLog({
     opportunity_id: id,
@@ -1064,6 +1180,96 @@ export async function batchUpdateCrmOpportunityFields(
 
   invalidateCrmBoardCache(String(existing.pipeline_id));
   return normalizeCrmOpportunityRow({ id, ...merged });
+}
+
+export async function getCrmKitCatalog(options?: {
+  forceRefresh?: boolean;
+}): Promise<CrmKitCatalogItem[]> {
+  await ensureCrmPipelineSheetsInitialized();
+  const now = Date.now();
+  if (!options?.forceRefresh && kitCatalogCache && now - kitCatalogCache.at < KIT_CATALOG_CACHE_MS) {
+    return kitCatalogCache.kits;
+  }
+  const rows = await readKitNamesListRows();
+  const kits = rows.map((r, index) => ({
+    id: r.id,
+    name: r.name,
+    sequence: index + 1,
+  }));
+  kitCatalogCache = { at: now, kits };
+  return kits;
+}
+
+export async function createCrmKit(nameInput: string): Promise<CrmKitCatalogItem> {
+  await ensureCrmPipelineSheetsInitialized();
+  const name = validateKitCatalogName(nameInput);
+  const existing = await getCrmKitCatalog({ forceRefresh: true });
+  const dup = existing.some((k) => k.name.toLowerCase() === name.toLowerCase());
+  if (dup) throw new Error('A kit with this name already exists');
+  const id = sheetNewId('kit');
+  await appendRow(CRM_PIPELINE_SHEETS.KIT_NAMES_LIST, KIT_NAMES_LIST_HEADERS, {
+    [CRM_KIT_NAMES_SHEET_HEADER]: name,
+    id,
+  });
+  invalidateCrmKitCatalogCache();
+  const next = await getCrmKitCatalog({ forceRefresh: true });
+  const kit = next.find((k) => k.id === id);
+  return kit ?? { id, name, sequence: next.length };
+}
+
+export async function updateCrmKit(id: string, nameInput: string): Promise<CrmKitCatalogItem> {
+  await ensureCrmPipelineSheetsInitialized();
+  const name = validateKitCatalogName(nameInput);
+  const rows = await readKitNamesListRows();
+  const row = rows.find((r) => r.id === id || `kit-row-${r.rowIndex}` === id);
+  if (!row) throw new Error('Kit not found');
+  const dup = rows.some(
+    (r) => r.id !== row.id && r.name.toLowerCase() === name.toLowerCase()
+  );
+  if (dup) throw new Error('A kit with this name already exists');
+  const oldName = row.name;
+  const sheets = await getGoogleSheetsClient();
+  const kitId = row.id.startsWith('kit-row-') ? sheetNewId('kit') : row.id;
+  await sheets.spreadsheets.values.batchUpdate({
+    spreadsheetId: SPREADSHEET_ID,
+    requestBody: {
+      valueInputOption: 'USER_ENTERED',
+      data: [
+        {
+          range: `'${CRM_PIPELINE_SHEETS.KIT_NAMES_LIST}'!A${row.rowIndex}:B${row.rowIndex}`,
+          values: [[name, kitId]],
+        },
+      ],
+    },
+  });
+  if (oldName.toLowerCase() !== name.toLowerCase()) {
+    await syncOpportunityKitNamesForCatalogChange(oldName, name);
+  }
+  invalidateCrmKitCatalogCache();
+  const refreshed = await getCrmKitCatalog({ forceRefresh: true });
+  return refreshed.find((k) => k.id === kitId) ?? { id: kitId, name, sequence: row.rowIndex };
+}
+
+export async function deleteCrmKit(id: string): Promise<void> {
+  await ensureCrmPipelineSheetsInitialized();
+  const rows = await readKitNamesListRows();
+  const row = rows.find((r) => r.id === id || `kit-row-${r.rowIndex}` === id);
+  if (!row) throw new Error('Kit not found');
+  const sheets = await getGoogleSheetsClient();
+  await sheets.spreadsheets.values.batchUpdate({
+    spreadsheetId: SPREADSHEET_ID,
+    requestBody: {
+      valueInputOption: 'USER_ENTERED',
+      data: [
+        {
+          range: `'${CRM_PIPELINE_SHEETS.KIT_NAMES_LIST}'!A${row.rowIndex}:B${row.rowIndex}`,
+          values: [['', '']],
+        },
+      ],
+    },
+  });
+  await syncOpportunityKitNamesForCatalogChange(row.name, null);
+  invalidateCrmKitCatalogCache();
 }
 
 export async function getCrmActivities(opportunityId: string): Promise<any[]> {
