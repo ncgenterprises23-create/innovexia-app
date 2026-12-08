@@ -1393,7 +1393,7 @@ export function CrmPipelinePageContent() {
       const res = await fetch(`${apiBase}/stages`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pipelineId, name }),
+        body: JSON.stringify({ pipelineId, name, user: userPayload }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to add stage');
@@ -1947,7 +1947,12 @@ export function CrmPipelinePageContent() {
       const res = await fetch(`${apiBase}/stages`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ stageId, name }),
+        body: JSON.stringify({
+          stageId,
+          name,
+          pipelineId: selectedPipelineId,
+          user: userPayload,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to rename');
@@ -2022,7 +2027,12 @@ export function CrmPipelinePageContent() {
       const res = await fetch(`${apiBase}/stages`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ stageId, pipelineId: selectedPipelineId, action: 'delete' }),
+        body: JSON.stringify({
+          stageId,
+          pipelineId: selectedPipelineId,
+          action: 'delete',
+          user: userPayload,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
