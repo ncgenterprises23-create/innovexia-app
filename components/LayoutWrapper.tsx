@@ -4,7 +4,6 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Sidebar from './Sidebar';
 import Header from './Header';
-import ErpAssistant from './ErpAssistant';
 import { ensureSessionId } from '@/utils/session';
 import { isClientUser, isOutsourceUser } from '@/lib/portalAccess';
 
@@ -125,7 +124,6 @@ export default function LayoutWrapper({ children, disableNotifications = false }
         </main>
       </div>
 
-      <ErpAssistant />
     </div>
   );
 }
