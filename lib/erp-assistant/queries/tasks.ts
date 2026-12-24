@@ -12,7 +12,7 @@ const ALL_STAFF = ['Admin', 'Manager', 'Employee'];
 
 export async function queryDelegations(
   user: SessionUser,
-  opts: { status?: string; limit?: number } = {}
+  opts: { status?: string; limit?: number; doerName?: string; includeDescription?: boolean } = {}
 ) {
   if (!roleAllowed(user.role_name || '', ADMIN_MANAGER)) {
     return { error: 'You do not have access to delegations.' };
@@ -28,10 +28,19 @@ export async function queryDelegations(
     const s = opts.status.toLowerCase();
     filtered = filtered.filter((d) => String(d.status || '').toLowerCase() === s);
   }
+  if (opts.doerName) {
+    const needle = opts.doerName.toLowerCase();
+    filtered = filtered.filter(
+      (d) =>
+        String(d.doer_name || '').toLowerCase().includes(needle) ||
+        String(d.assigned_to || '').toLowerCase().includes(needle)
+    );
+  }
   const total = filtered.length;
   const items = filtered.slice(0, limit).map((d) => ({
+    taskRef: `delegation:${d.id}`,
     id: d.id,
-    title: d.title || d.task_title,
+    title: d.delegation_name || d.title || d.task_title,
     status: d.status,
     doer: d.doer_name,
     assignedTo: d.assigned_to,
@@ -58,7 +67,10 @@ export async function queryTodos(user: SessionUser, opts: { limit?: number } = {
   return { total, returned: items.length, items, route: '/todo' };
 }
 
-export async function queryChecklists(user: SessionUser, opts: { limit?: number } = {}) {
+export async function queryChecklists(
+  user: SessionUser,
+  opts: { limit?: number; includeDescription?: boolean } = {}
+) {
   if (!roleAllowed(user.role_name || '', ADMIN_MANAGER)) {
     return { error: 'You do not have access to checklists.' };
   }
@@ -66,10 +78,15 @@ export async function queryChecklists(user: SessionUser, opts: { limit?: number 
   const rows = await cachedAssistantFetch('checklists', {}, () => getChecklists());
   const total = rows.length;
   const items = rows.slice(0, limit).map((c: Record<string, unknown>) => ({
+    taskRef: `checklist:${c.id}`,
     id: c.id,
-    title: c.title || c.name,
+    title: c.question || c.title || c.name,
+    status: c.status,
+    doer: c.doer_name || c.assignee,
     frequency: c.frequency,
     department: c.department,
+    dueDate: c.due_date,
+    ...(opts.includeDescription ? { description: c.question } : {}),
   }));
   return { total, returned: items.length, items, route: '/checklist' };
 }

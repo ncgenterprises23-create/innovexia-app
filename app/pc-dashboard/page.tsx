@@ -3,20 +3,9 @@
 import React, { useState, useEffect } from 'react';
 import LayoutWrapper from '@/components/LayoutWrapper';
 import { ensureSessionId } from '@/utils/session';
-import { parseDateString, parseSheetDate } from '@/lib/dateUtils';
 import TaskDetailModal from '@/components/TaskDetailModal';
 import { motion, AnimatePresence } from 'framer-motion';
-
-export interface UnifiedTask {
-    id: string;
-    title: string;
-    sourceModule: string;
-    status: 'Pending' | 'Completed';
-    dueDate: Date | null;
-    updatedDate: Date | null;
-    doerName: string;
-    rawTaskData: any;
-}
+import type { UnifiedTask } from '@/lib/pc-dashboard/types';
 
 export default function PCDashboardPage() {
     const [loading, setLoading] = useState(true);
@@ -51,260 +40,19 @@ export default function PCDashboardPage() {
             const sessionId = ensureSessionId();
             const headers = { 'x-session-id': sessionId };
 
-            // Fetch everything robustly
-            const endpoints = [
-                '/api/delegations', '/api/checklists', '/api/todos',
-                '/api/o2d', '/api/o2d-config',
-                '/api/crm', '/api/crm-config',
-                '/api/client-complain', '/api/client-complain-config',
-                '/api/purchase-fms', '/api/purchase-fms-config',
-                '/api/factory-requirements', '/api/factory-requirements-config',
-                '/api/job-work', '/api/job-work-config',
-                '/api/rm-defects', '/api/rm-defects-config',
-                '/api/fms-product-search', '/api/fms-product-search-config',
-                '/api/export-fms', '/api/export-fms-config',
-
-                '/api/igst-refund', '/api/igst-refund-config',
-                '/api/collection', '/api/collection/doer',
-                '/api/payable', '/api/payable/doer',
-                '/api/dealer-kit/dealers',
-                '/api/dealer-kit/monthly-frequency',
-                '/api/dealer-kit/tracking',
-            ];
-
-            const responses = await Promise.allSettled(
-                endpoints.map(ep => fetch(ep, { headers, cache: 'no-store' }).then(r => {
-                    if (!r.ok) throw new Error(`Failed ${ep}`);
-                    return r.json();
-                }))
-            );
-
-            const data = responses.map(r => r.status === 'fulfilled' ? r.value : null);
-
-            let allTasks: UnifiedTask[] = [];
-
-            // 1. Delegations
-            const delData = data[0];
-            if (delData?.delegations) {
-                delData.delegations.forEach((d: any) => {
-                    allTasks.push({
-                        id: `del-${d.id}`,
-                        title: d.delegation_name || d.description || 'Delegation Task',
-                        sourceModule: 'Delegation',
-                        status: d.status?.toLowerCase() === 'completed' ? 'Completed' : 'Pending',
-                        dueDate: parseDateString(d.due_date),
-                        updatedDate: parseDateString(d.updated_at),
-                        doerName: d.doer_name || d.assigned_to || 'Unassigned',
-                        rawTaskData: { ...d, type: 'delegation' }
-                    });
-                });
-            }
-
-            // 2. Checklists
-            const chkData = data[1];
-            if (chkData?.checklists) {
-                chkData.checklists.forEach((c: any) => {
-                    allTasks.push({
-                        id: `chk-${c.id}`,
-                        title: c.question || 'Checklist Task',
-                        sourceModule: 'Checklist',
-                        status: c.status?.toLowerCase() === 'completed' ? 'Completed' : 'Pending',
-                        dueDate: parseDateString(c.due_date),
-                        updatedDate: parseDateString(c.updated_at),
-                        doerName: c.doer_name || c.assignee || 'Unassigned',
-                        rawTaskData: { ...c, type: 'checklist' }
-                    });
-                });
-            }
-
-            // 3. Todos
-            const todoData = data[2];
-            if (todoData?.todos) {
-                todoData.todos.forEach((t: any) => {
-                    allTasks.push({
-                        id: `todo-${t.id}`,
-                        title: t.task || 'Todo Task',
-                        sourceModule: 'Todo',
-                        status: t.status?.toLowerCase() === 'completed' ? 'Completed' : 'Pending',
-                        dueDate: parseDateString(t.due_date),
-                        updatedDate: parseDateString(t.updated_at),
-                        doerName: t.doer_name || t.assigned_to || 'Unassigned',
-                        rawTaskData: { ...t, type: 'todo' }
-                    });
-                });
-            }
-
-            // FMS Helper
-            const parseFms = (moduleName: string, fmsData: any, fmsConfig: any, maxSteps: number = 11, typeStr: string) => {
-                if (!fmsData || !fmsConfig?.config) return;
-                const dList = Array.isArray(fmsData) ? fmsData : (fmsData?.data && Array.isArray(fmsData.data) ? fmsData.data : []);
-                const cList = Array.isArray(fmsConfig.config) ? fmsConfig.config : [];
-
-                dList.forEach((order: any) => {
-                    const itemsToProcess = Array.isArray(order.items) ? order.items : [order];
-                    itemsToProcess.forEach((item: any) => {
-                        for (let i = 1; i <= maxSteps; i++) {
-                            const stepConfig = cList.find((c: any) => String(c.step) === String(i));
-                            if (stepConfig) {
-                                const itemKeys = Object.keys(item);
-                                const plannedKey = itemKeys.find(k => k.toLowerCase() === `planned_${i}`);
-                                const actualKey = itemKeys.find(k => k.toLowerCase() === `actual_${i}`);
-
-                                const plannedRaw = plannedKey ? item[plannedKey] : undefined;
-                                const actualRaw = actualKey ? item[actualKey] : undefined;
-
-                                const plannedDate = parseSheetDate(plannedRaw);
-                                const actualDate = parseSheetDate(actualRaw);
-
-                                if (plannedDate || actualDate) {
-                                    allTasks.push({
-                                        id: `${typeStr}-${item.id || item.Id || item.ID || order.id || order.Id || order.ID || Math.random().toString(36).substring(2, 10)}-${i}`,
-                                        title: `${order.party_name || item.party_name || order.client_name || order.clientName || item.clientName || order['Client Name'] || item['Client Name'] || order.vendor_name || order.vendorName || item.vendorName || order['Vendor Name'] || item['Vendor Name'] || order.materialName || item.materialName || order.Product || item.Product || order.piNumber || order.PI_Number || item.piNumber || order.invoice_number || order.Invoice_Number || item.invoice_number || order['Job Work Name'] || item['Job Work Name'] || order['Item Name'] || item['Item Name'] || order['Party Name'] || item['Party Name'] || order.Company_Name || item.Company_Name || order.Item_name || item.Item_name || order.Party_Name || item.Party_Name || order.Name || item.Name || order.requirement || item.requirement || order['Po No.'] || item['Po No.'] || 'Item'} - ${stepConfig.stepName}`,
-                                        sourceModule: moduleName,
-                                        status: actualDate ? 'Completed' : 'Pending',
-                                        dueDate: plannedDate ? new Date(plannedDate) : null,
-                                        updatedDate: actualDate ? new Date(actualDate) : null,
-                                        doerName: stepConfig.doerName || 'Unassigned',
-                                        rawTaskData: { 
-                                            ...item, 
-                                            type: typeStr,
-                                            step_number: i,
-                                            step_name: stepConfig.stepName,
-                                            planned_date: plannedDate || null,
-                                            actual_date: actualDate || null
-                                        }
-                                    });
-                                }
-                            }
-                        }
-                    });
-                });
-            };
-
-            parseFms('O2D', data[3], data[4], 8, 'o2d');
-            parseFms('CRM', data[5], data[6], 11, 'crm');
-            parseFms('Client Complain', data[7], data[8], 11, 'complain');
-            parseFms('Purchase FMS', data[9], data[10], 11, 'purchase');
-            parseFms('Factory Req.', data[11], data[12], 11, 'factory');
-            parseFms('Job Work', data[13], data[14], 11, 'jobwork');
-            parseFms('RM Defects', data[15], data[16], 11, 'rmdefect');
-            parseFms('New Product Search', data[17], data[18], 11, 'productsearch');
-            parseFms('Export FMS', data[19], data[20], 11, 'exportfms');
-            parseFms('IGST Refund', data[21], data[22], 11, 'igstrefund');
-
-            // Parse Collection & Payable
-            const parseCollectionPayable = (moduleName: string, ledgerData: any, doerData: any, typeStr: string) => {
-                if (!ledgerData || !ledgerData.data) return;
-                const doerName = doerData?.doer || 'Unassigned';
-
-                ledgerData.data.forEach((item: any) => {
-                    const pendingAmount = parseFloat(item.PendingAmount || '0');
-                    if (pendingAmount <= 0) return; // Only process pending payments
-
-                    let history: any[] = [];
-                    try {
-                        if (typeof item['Follow Up'] === 'string') {
-                            const parsed = JSON.parse(item['Follow Up']);
-                            history = Array.isArray(parsed) ? parsed : [parsed];
-                        } else if (Array.isArray(item['Follow Up'])) {
-                            history = item['Follow Up'];
-                        } else if (item['Follow Up']) {
-                            history = [{ remark: item['Follow Up'], timestamp: 'Legacy' }];
-                        }
-                    } catch {
-                        history = item['Follow Up'] ? [{ remark: item['Follow Up'], timestamp: 'Legacy' }] : [];
-                    }
-
-                    const sortedHistory = [...history].sort((a: any, b: any) => {
-                        const tA = a.timestamp === 'Legacy' ? 0 : new Date(a.timestamp).getTime();
-                        const tB = b.timestamp === 'Legacy' ? 0 : new Date(b.timestamp).getTime();
-                        return tB - tA;
-                    });
-                    
-                    const latestWithDate = sortedHistory.find((h: any) => h.next_followup);
-                    const effectiveDateStr = latestWithDate?.next_followup || item['1 Day Before Due Date'];
-                    
-                    if (!effectiveDateStr) return;
-                    
-                    const dueDate = parseSheetDate(effectiveDateStr);
-
-                    allTasks.push({
-                        id: `${typeStr}-${item.Id || Math.random().toString(36).substring(2, 10)}`,
-                        title: `${item.Name || item.party_name || 'Item'} - ₹${pendingAmount.toLocaleString()}`,
-                        sourceModule: moduleName,
-                        status: pendingAmount > 0 ? 'Pending' : 'Completed',
-                        dueDate: dueDate ? new Date(dueDate) : null,
-                        updatedDate: null,
-                        doerName: doerName,
-                        rawTaskData: {
-                            ...item,
-                            type: typeStr,
-                            step_name: `Pending Amount: ₹${pendingAmount.toLocaleString()}`,
-                            party_name: item.Name,
-                            planned_date: effectiveDateStr,
-                            actual_date: null,
-                            step_number: 1,
-                        }
-                    });
-                });
-            };
-
-            parseCollectionPayable('Collection', data[23], data[24], 'collection');
-            parseCollectionPayable('Payable', data[25], data[26], 'payable');
-
-            // Dealer Kit monthly follow-up tasks (dealer × plan by matching category)
-            const dkDealers = Array.isArray(data[27]?.data) ? data[27].data : [];
-            const dkPlans = Array.isArray(data[28]?.data) ? data[28].data : [];
-            const dkTracking = Array.isArray(data[29]?.tracking) ? data[29].tracking : [];
-
-            dkPlans.forEach((plan: any) => {
-                const planCat = String(plan.category || '').trim().toLowerCase();
-                const dueDate = plan.dueDate ? parseDateString(plan.dueDate) || new Date(plan.dueDate) : null;
-                const dueValid = dueDate && !Number.isNaN(dueDate.getTime()) ? dueDate : null;
-
-                dkDealers.forEach((dealer: any) => {
-                    const dealerCat = String(dealer.category || '').trim().toLowerCase();
-                    if (planCat !== dealerCat) return;
-
-                    const tracking = dkTracking.find(
-                        (t: any) =>
-                            String(t.dealerId) === String(dealer.dealerId) &&
-                            String(t.contentId) === String(plan.contentId)
-                    );
-                    const isDone = String(tracking?.status || '').toLowerCase() === 'done';
-                    const firm = dealer.firmName || dealer.contactPerson || dealer.dealerId || 'Dealer';
-                    const contentLabel = [plan.contentType, plan.medium].filter(Boolean).join(' · ') || 'Content';
-
-                    allTasks.push({
-                        id: `dealerkit-${dealer.dealerId}-${plan.contentId}`,
-                        title: `${firm} — ${contentLabel}`,
-                        sourceModule: 'Dealer Kit',
-                        status: isDone ? 'Completed' : 'Pending',
-                        dueDate: dueValid,
-                        updatedDate: null,
-                        doerName: dealer.relationshipOwner || tracking?.doneBy || 'Unassigned',
-                        rawTaskData: {
-                            type: 'dealerkit',
-                            dealerId: dealer.dealerId,
-                            contentId: plan.contentId,
-                            dealerName: firm,
-                            contentName: plan.contentType || '',
-                            medium: plan.medium || '',
-                            category: dealer.category || plan.category || '',
-                            month: dueValid ? dueValid.toLocaleString('en-US', { month: 'long' }) : (plan.month || ''),
-                            status: isDone ? 'Completed' : 'Pending',
-                            due_date: plan.dueDate || '',
-                            planned_date: plan.dueDate || '',
-                            actual_date: isDone ? plan.dueDate || null : null,
-                            step_name: contentLabel,
-                            step_number: 1,
-                            party_name: firm,
-                            link: tracking?.link || plan.fileLink || '',
-                            remarks: plan.remarks || '',
-                        },
-                    });
-                });
-            });
+            const res = await fetch('/api/pc-dashboard/unified-tasks', { headers, cache: 'no-store' });
+            if (!res.ok) throw new Error('Failed to load PC dashboard tasks');
+            const payload = await res.json();
+            const allTasks: UnifiedTask[] = (payload.tasks || []).map((t: Record<string, unknown>) => ({
+                id: String(t.id),
+                title: String(t.title),
+                sourceModule: String(t.sourceModule),
+                status: t.status as UnifiedTask['status'],
+                dueDate: t.dueDate ? new Date(String(t.dueDate)) : null,
+                updatedDate: t.updatedDate ? new Date(String(t.updatedDate)) : null,
+                doerName: String(t.doerName),
+                rawTaskData: (t.rawTaskData as Record<string, unknown>) || {},
+            }));
 
             setTasks(allTasks);
             categorizeTasks(allTasks);
@@ -638,9 +386,9 @@ export default function PCDashboardPage() {
                         <span className={`px-2 py-0.5 text-[9px] font-black uppercase tracking-widest rounded flex items-center ${badgeColor}`}>
                             {task.status}
                         </span>
-                        {isDealerKit && task.rawTaskData?.category && (
+                        {isDealerKit && Boolean(task.rawTaskData?.category) && (
                             <span className="px-2 py-0.5 text-[9px] font-black uppercase tracking-widest bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300 rounded whitespace-nowrap">
-                                {task.rawTaskData.category}
+                                {String(task.rawTaskData.category)}
                             </span>
                         )}
                     </div>

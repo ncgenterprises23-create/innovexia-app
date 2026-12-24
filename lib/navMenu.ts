@@ -80,7 +80,6 @@ export const NAV_MENU_ITEMS: NavMenuItem[] = [
   { label: 'Client Interface', icon: 'users', href: '/client-interface', roles: ['Admin', 'Manager', 'Employee'] },
   { label: 'HelpDesk', icon: 'headset', href: '/helpdesk', roles: ['Admin', 'Manager', 'Employee'] },
   { label: 'Users', icon: 'users', href: '/users', roles: ['Admin'] },
-  { label: 'Chat', icon: 'message', href: '/chat', roles: ['Admin', 'Manager', 'Employee'] },
 ];
 
 export function flattenNavPages(items: NavMenuItem[] = NAV_MENU_ITEMS) {
