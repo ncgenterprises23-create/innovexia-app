@@ -43,7 +43,9 @@ const toolsList = await mcpCall({
   method: 'tools/list',
   params: {},
 });
-console.log('tools/list', toolsList.status, toolsList.text.includes('get_pc_task_summary') ? 'has get_pc_task_summary' : toolsList.text.slice(0, 300));
+const toolNames = ['get_pc_task_summary', 'get_ims_summary', 'query_ims_inventory'];
+const toolHints = toolNames.filter((n) => toolsList.text.includes(n));
+console.log('tools/list', toolsList.status, toolHints.length ? `has ${toolHints.join(', ')}` : toolsList.text.slice(0, 300));
 
 const pcSummary = await mcpCall({
   jsonrpc: '2.0',

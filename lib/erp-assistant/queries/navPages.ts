@@ -10,6 +10,18 @@ const PROMPTS: Record<string, string[]> = {
   '/delegation': ['Pending delegations with IDs', 'Create delegation (preview first)'],
   '/checklist': ['Pending checklists user-wise'],
   '/export-fms': ['Export FMS pending at step 5'],
+  '/ims-rm': [
+    'Which raw materials are below max level?',
+    'Ready to order list in IMS RM',
+    'Party and MOQ for item X in IMS RM',
+    'Confirmed RM orders recent',
+  ],
+  '/ims-fg': [
+    'Finish goods live stock below max level',
+    'IMS FG ready to order items',
+    'Live stock vs transit for FG item Y',
+    'Party details for FG SKU Z',
+  ],
 };
 
 export function listErpPagesForAssistant() {

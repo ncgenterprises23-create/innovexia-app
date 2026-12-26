@@ -19,6 +19,14 @@ import {
 import { getFmsTaskDetail } from '../queries/taskDetails';
 import { listErpPagesForAssistant } from '../queries/navPages';
 import { queryCrmPipelineDashboard } from '../queries/crmPipeline';
+import {
+  getImsItemDetail,
+  listImsItemCatalog,
+  queryImsInventory,
+  queryImsLiveStockCompare,
+  queryImsSummary,
+  type ImsKind,
+} from '../queries/ims';
 import { computeUserScores } from '@/lib/score/computeUserScores';
 import {
   queryChecklists,
@@ -195,6 +203,71 @@ export async function runTool(
         presetMonths: args.presetMonths != null ? Number(args.presetMonths) : undefined,
       });
       return finish(result);
+    }
+    case 'get_ims_summary': {
+      const result = await queryImsSummary(user);
+      if ('error' in result) return finish(result);
+      return finish(result, [
+        { module: 'IMS RM', path: '/ims-rm' },
+        { module: 'IMS FG', path: '/ims-fg' },
+      ]);
+    }
+    case 'list_ims_item_catalog': {
+      const result = await listImsItemCatalog(user, {
+        kind: args.kind as ImsKind | undefined,
+        search: args.search as string | undefined,
+        limit: args.limit != null ? Number(args.limit) : undefined,
+      });
+      if ('error' in result) return finish(result);
+      return finish(result, [{ module: 'IMS', path: '/ims-rm', count: result.total }]);
+    }
+    case 'query_ims_inventory': {
+      const kind = String(args.kind || 'rm') as ImsKind;
+      const result = await queryImsInventory(user, {
+        kind,
+        sheet: args.sheet as string | undefined,
+        search: args.search as string | undefined,
+        itemName: args.itemName as string | undefined,
+        itemCode: args.itemCode as string | undefined,
+        partyName: args.partyName as string | undefined,
+        belowMaxLevelOnly: Boolean(args.belowMaxLevelOnly),
+        limit: args.limit != null ? Number(args.limit) : undefined,
+        detailLevel: (args.detailLevel as 'compact' | 'full') || 'compact',
+      });
+      if ('error' in result) return finish(result);
+      return finish(result, [
+        {
+          module: kind === 'rm' ? 'IMS RM' : 'IMS FG',
+          path: result.route,
+          count: result.total,
+        },
+      ]);
+    }
+    case 'get_ims_item_detail': {
+      const result = await getImsItemDetail(user, {
+        kind: String(args.kind || 'rm') as ImsKind,
+        itemName: args.itemName as string | undefined,
+        itemCode: args.itemCode as string | undefined,
+      });
+      if ('error' in result) return finish(result);
+      return finish(result, [
+        {
+          module: result.kind === 'rm' ? 'IMS RM' : 'IMS FG',
+          path: result.route,
+        },
+      ]);
+    }
+    case 'query_ims_live_stock_compare': {
+      const result = await queryImsLiveStockCompare(user, {
+        search: args.search as string | undefined,
+        belowMaxLevelOnly: Boolean(args.belowMaxLevelOnly),
+        limit: args.limit != null ? Number(args.limit) : undefined,
+      });
+      if ('error' in result) return finish(result);
+      return finish(result, [
+        { module: 'IMS RM', path: '/ims-rm' },
+        { module: 'IMS FG', path: '/ims-fg' },
+      ]);
     }
     case 'preview_create_delegation': {
       return finish(previewCreateDelegation(user, args.draft as never));

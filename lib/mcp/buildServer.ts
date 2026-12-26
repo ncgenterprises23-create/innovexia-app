@@ -51,7 +51,7 @@ const todoDraft = z.object({
 export function buildInnovexiaMcpServer(user: SessionUser): McpServer {
   const server = new McpServer({
     name: 'innovexia-erp',
-    version: '1.1.0',
+    version: '1.2.0',
   });
 
   const fmsIds = listFmsModuleIds() as [FmsModuleId, ...FmsModuleId[]];
@@ -228,6 +228,94 @@ export function buildInnovexiaMcpServer(user: SessionUser): McpServer {
       },
     },
     async (args) => invoke(user, 'get_crm_pipeline_dashboard', args)
+  );
+
+  const imsKind = z.enum(['rm', 'fg']);
+  const imsSheetRm = z.enum([
+    'Raw Material',
+    'Live Stock',
+    'Ready To Order',
+    'Confirmed Order',
+    'Submit Party Details',
+  ]);
+  const imsSheetFg = z.enum([
+    'Finish Goods',
+    'Live Stock',
+    'Ready To Order',
+    'Confirmed Order',
+    'Submit Party Details',
+  ]);
+
+  server.registerTool(
+    'get_ims_summary',
+    {
+      description:
+        'IMS inventory overview: IMS RM (/ims-rm) and IMS FG (/ims-fg) sheet row counts, catalog size, and example questions. Start here for any stock/MOQ/party/order question.',
+      inputSchema: {},
+    },
+    async (args) => invoke(user, 'get_ims_summary', args)
+  );
+
+  server.registerTool(
+    'list_ims_item_catalog',
+    {
+      description:
+        'Search master item catalog (names + SKU codes) across IMS RM and IMS FG. Use before get_ims_item_detail when the exact item name is unclear.',
+      inputSchema: {
+        kind: imsKind.optional(),
+        search: z.string().optional(),
+        limit: z.number().optional(),
+      },
+    },
+    async (args) => invoke(user, 'list_ims_item_catalog', args)
+  );
+
+  server.registerTool(
+    'query_ims_inventory',
+    {
+      description:
+        'List IMS rows for one view (sheet): Raw Material/Finish Goods master, Live Stock, Ready To Order, Confirmed Order, or Submit Party Details. Filters: search, itemName, itemCode, partyName, belowMaxLevelOnly (live_stock < max_level). Default sheet Live Stock.',
+      inputSchema: {
+        kind: imsKind,
+        sheet: z.union([imsSheetRm, imsSheetFg]).optional(),
+        search: z.string().optional(),
+        itemName: z.string().optional(),
+        itemCode: z.string().optional(),
+        partyName: z.string().optional(),
+        belowMaxLevelOnly: z.boolean().optional(),
+        limit: z.number().optional(),
+        detailLevel: z.enum(['compact', 'full']).optional(),
+      },
+    },
+    async (args) => invoke(user, 'query_ims_inventory', args)
+  );
+
+  server.registerTool(
+    'get_ims_item_detail',
+    {
+      description:
+        'Full IMS picture for one item across all sheets (master, live stock, ready to order, confirmed, party submit) for RM or FG. Requires itemName and/or itemCode.',
+      inputSchema: {
+        kind: imsKind,
+        itemName: z.string().optional(),
+        itemCode: z.string().optional(),
+      },
+    },
+    async (args) => invoke(user, 'get_ims_item_detail', args)
+  );
+
+  server.registerTool(
+    'query_ims_live_stock_compare',
+    {
+      description:
+        'Side-by-side Live Stock for IMS RM and IMS FG (same search/filters). Use for “compare RM vs FG stock” or low-stock across both.',
+      inputSchema: {
+        search: z.string().optional(),
+        belowMaxLevelOnly: z.boolean().optional(),
+        limit: z.number().optional(),
+      },
+    },
+    async (args) => invoke(user, 'query_ims_live_stock_compare', args)
   );
 
   server.registerTool(
