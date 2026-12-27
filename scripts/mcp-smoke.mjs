@@ -32,7 +32,7 @@ const init = await mcpCall({
   params: {
     protocolVersion: '2024-11-05',
     capabilities: {},
-    clientInfo: { name: 'smoke', version: '1.1' },
+    clientInfo: { name: 'smoke', version: '1.3' },
   },
 });
 console.log('initialize', init.status, init.text.slice(0, 180));
@@ -43,17 +43,47 @@ const toolsList = await mcpCall({
   method: 'tools/list',
   params: {},
 });
-const toolNames = ['get_pc_task_summary', 'get_ims_summary', 'query_ims_inventory'];
-const toolHints = toolNames.filter((n) => toolsList.text.includes(n));
-console.log('tools/list', toolsList.status, toolHints.length ? `has ${toolHints.join(', ')}` : toolsList.text.slice(0, 300));
+
+const mustHave = [
+  'get_pc_task_summary',
+  'get_ims_summary',
+  'get_crm_pipeline_sales_performance',
+  'list_erp_pages',
+  'preview_submit_ims_party_details',
+  'preview_crm_pipeline_action',
+  'list_nbd_records',
+  'query_collection_ledger',
+];
+const found = mustHave.filter((n) => toolsList.text.includes(`"${n}"`) || toolsList.text.includes(n));
+console.log(
+  'tools/list',
+  toolsList.status,
+  `found ${found.length}/${mustHave.length}:`,
+  found.join(', ')
+);
+
+const toolCountMatch = toolsList.text.match(/"name":/g);
+const approxCount = toolCountMatch ? toolCountMatch.length : 0;
+console.log('approx tool count', approxCount);
+if (approxCount < 50) {
+  console.warn('Expected at least ~50 tools after 1.3.0 expansion');
+}
 
 const pcSummary = await mcpCall({
   jsonrpc: '2.0',
   id: 3,
   method: 'tools/call',
   params: {
-    name: 'get_pc_task_summary',
-    arguments: { bucket: 'pending', includeByDoer: true },
+    name: 'list_erp_pages',
+    arguments: {},
   },
 });
-console.log('get_pc_task_summary', pcSummary.status, pcSummary.text.slice(0, 400));
+console.log('list_erp_pages', pcSummary.status, pcSummary.text.slice(0, 350));
+
+const ims = await mcpCall({
+  jsonrpc: '2.0',
+  id: 4,
+  method: 'tools/call',
+  params: { name: 'get_ims_summary', arguments: {} },
+});
+console.log('get_ims_summary', ims.status, ims.text.slice(0, 200));

@@ -4,6 +4,7 @@ import type { SessionUser } from '@/lib/erp-assistant/auth';
 import type { FmsModuleId } from '@/lib/erp-assistant/fms/modules';
 import { listFmsModuleIds } from '@/lib/erp-assistant/fms/modules';
 import { runTool } from '@/lib/erp-assistant/tools/runTool';
+import { registerExtendedMcpTools } from '@/lib/mcp/registerExtendedTools';
 
 function toolText(payload: unknown) {
   return {
@@ -51,7 +52,7 @@ const todoDraft = z.object({
 export function buildInnovexiaMcpServer(user: SessionUser): McpServer {
   const server = new McpServer({
     name: 'innovexia-erp',
-    version: '1.2.0',
+    version: '1.3.0',
   });
 
   const fmsIds = listFmsModuleIds() as [FmsModuleId, ...FmsModuleId[]];
@@ -221,7 +222,7 @@ export function buildInnovexiaMcpServer(user: SessionUser): McpServer {
   server.registerTool(
     'get_crm_pipeline_dashboard',
     {
-      description: 'CRM pipeline dashboard metrics (/crm-pipeline-dashboard).',
+      description: 'CRM Pipeline Five-for-5 dashboard tab (/crm-pipeline).',
       inputSchema: {
         granularity: z.enum(['month', 'quarter', 'year']).optional(),
         presetMonths: z.number().optional(),
@@ -371,6 +372,8 @@ export function buildInnovexiaMcpServer(user: SessionUser): McpServer {
     },
     async (args) => invoke(user, 'confirm_create_todo', args)
   );
+
+  registerExtendedMcpTools(server, user);
 
   return server;
 }

@@ -380,7 +380,11 @@ export default function Header({ isOpen, setIsOpen, disableNotifications = false
 
           {/* Right: Icons and Profile */}
           <div className="flex items-center gap-3">
-            {/* Fullscreen toggle */}
+            <span
+              className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.75)] animate-pulse shrink-0"
+              title="Live"
+              aria-label="Live status"
+            />
 
             <motion.button
               onClick={toggleFullscreen}

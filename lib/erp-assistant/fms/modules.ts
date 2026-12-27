@@ -17,6 +17,16 @@ import {
   getImportFMSConfig,
   getFMSProductSearchData,
   getFMSProductSearchConfig,
+  getClientComplainData,
+  getClientComplainConfig,
+  getRMDefectsData,
+  getRMDefectsConfig,
+  getDiyRequirements,
+  getDiyRequirementConfig,
+  getMachineBreakdownData,
+  getMachineBreakdownConfig,
+  getIgstRefundData,
+  getIgstRefundConfig,
 } from '@/lib/sheets';
 import type { StepStrategy } from './steps';
 
@@ -29,7 +39,12 @@ export type FmsModuleId =
   | 'factory_requirements'
   | 'export_enquiry'
   | 'import_fms'
-  | 'fms_product_search';
+  | 'fms_product_search'
+  | 'client_complain'
+  | 'rm_defects'
+  | 'diy_requirement'
+  | 'machine_breakdown'
+  | 'igst_refund';
 
 export interface FmsModuleDefinition {
   id: FmsModuleId;
@@ -184,6 +199,58 @@ export const FMS_MODULES: Record<FmsModuleId, FmsModuleDefinition> = {
     async () => normalizeSheetRows(() => getFMSProductSearchData()),
     async () => (await getFMSProductSearchConfig()) as { step: number; stepName?: string }[],
     (item) => ({ id: item.id, product: item.Product ?? item.product })
+  ),
+  client_complain: {
+    id: 'client_complain',
+    label: 'Client Complain',
+    route: '/client-complain',
+    allowedRoles: ADMIN_MANAGER,
+    maxStep: 8,
+    stepStrategy: 'firstGap',
+    getData: async () => normalizeSheetRows(() => getClientComplainData()),
+    getStepConfig: async () =>
+      (await getClientComplainConfig()) as { step: number; stepName?: string }[],
+    summarizeItem: (item) => ({ id: item.id, client: item['Client Name'] ?? item.client_name }),
+  },
+  rm_defects: makeSequentialModule(
+    'rm_defects',
+    'RM Defects',
+    '/rm-defects',
+    8,
+    async () => normalizeSheetRows(() => getRMDefectsData()),
+    async () => (await getRMDefectsConfig()) as { step: number; stepName?: string }[],
+    (item) => ({ id: item.id, defect: item['Defect Type'] ?? item.defect })
+  ),
+  diy_requirement: makeSequentialModule(
+    'diy_requirement',
+    'DIY Requirement',
+    '/diy-requirement-fms',
+    10,
+    async () => normalizeSheetRows(() => getDiyRequirements()),
+    async () => (await getDiyRequirementConfig()) as { step: number; stepName?: string }[],
+    (item) => ({ id: item.id, title: item.title ?? item['Title'] })
+  ),
+  machine_breakdown: makeSequentialModule(
+    'machine_breakdown',
+    'Machine Breakdown',
+    '/machine-breakdown',
+    10,
+    async () => {
+      const raw = await getMachineBreakdownData();
+      if (Array.isArray(raw)) return raw as Record<string, unknown>[];
+      return (raw.data || []) as Record<string, unknown>[];
+    },
+    async () => (await getMachineBreakdownConfig()) as { step: number; stepName?: string }[],
+    (item) => ({ id: item.id, machine: item['Machine Name'] ?? item.machine })
+  ),
+  igst_refund: makeSequentialModule(
+    'igst_refund',
+    'IGST Refund',
+    '/igst-refund',
+    10,
+    async () => normalizeSheetRows(() => getIgstRefundData()),
+    async () => (await getIgstRefundConfig()) as { step: number; stepName?: string }[],
+    (item) => ({ id: item.id, party: item['Party Name'] ?? item.party_name })
   ),
 };
 
