@@ -208,7 +208,7 @@ export function registerExtendedMcpTools(server: McpServer, user: SessionUser) {
     {
       name: 'confirm_submit_ims_party_details',
       description:
-        'IMS edit party after approval: master row + Submit Party Details log. Alias: confirm_edit_ims_party_details.',
+        'IMS edit party after approval: append Submit Party Details (same as ERP; no master sheet write). Alias: confirm_edit_ims_party_details.',
       inputSchema: { draft: imsDraft.extend({ confirmed: z.literal(true) }) },
     },
     {

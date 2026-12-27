@@ -3,7 +3,6 @@ import {
   submitIMSFGPartyDetails,
   confirmIMSRMOrder,
   confirmIMSFGOrder,
-  updateImsMasterPartyFields,
 } from '@/lib/sheets';
 import type { SessionUser } from '../auth';
 import { roleAllowed } from '../auth';
@@ -42,8 +41,8 @@ export function previewSubmitImsPartyDetails(
   }
 
   const notes: string[] = [];
-  notes.push('Same as ERP Edit party details on Raw Material / Finish Goods tab.');
-  notes.push('Updates master sheet row + appends Submit Party Details on confirm.');
+  notes.push('Same as ERP Edit party details → Submit Changes.');
+  notes.push('Appends one row to Submit Party Details only (does not write Finish Goods / Raw Material master).');
   if (data.max_level != null) notes.push(`max_level will be ${data.max_level}.`);
 
   return {
@@ -73,9 +72,8 @@ export async function confirmSubmitImsPartyDetails(
   } else {
     await submitIMSPartyDetails(payload);
   }
-  const master = await updateImsMasterPartyFields(draft.kind, payload);
   invalidateAssistantImsCache();
-  return { success: true, route: preview.route, masterUpdate: master };
+  return { success: true, route: preview.route, sheet: 'Submit Party Details' };
 }
 
 export function previewConfirmImsOrder(

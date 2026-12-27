@@ -52,7 +52,7 @@ const todoDraft = z.object({
 export function buildInnovexiaMcpServer(user: SessionUser): McpServer {
   const server = new McpServer({
     name: 'innovexia-erp',
-    version: '1.3.1',
+    version: '1.3.2',
   });
 
   const fmsIds = listFmsModuleIds() as [FmsModuleId, ...FmsModuleId[]];

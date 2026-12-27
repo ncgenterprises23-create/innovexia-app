@@ -49,7 +49,7 @@ export const IMS_PARTY_COMPUTED_HINTS = [
   'max_level = average_daily_consumption × lead_time_from_indent_to_receipt × safety_factor (ERP auto-calc).',
   'Set target_max_level (e.g. 400) to keep consumption/lead and adjust safety_factor automatically.',
   'Or set use_manual_max_level: true and pass max_level explicitly.',
-  'On confirm: updates master Raw Material / Finish Goods row and appends Submit Party Details.',
+  'On confirm: appends Submit Party Details only (same as UI; master tab unchanged until applied elsewhere).',
 ];
 
 export const IMS_ALIASES: Record<string, string> = {
