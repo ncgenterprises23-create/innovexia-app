@@ -14,3 +14,7 @@ export async function cachedAssistantFetch<T>(
   cache.set(key, data, ASSISTANT_TTL_MS);
   return data;
 }
+
+export function invalidateAssistantImsCache() {
+  cache.invalidatePattern('assistant:ims');
+}

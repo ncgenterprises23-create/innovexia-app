@@ -64,8 +64,10 @@ import {
   queryImsInventory,
   queryImsLiveStockCompare,
   queryImsSummary,
+  queryImsUiActions,
   type ImsKind,
 } from '@/lib/erp-assistant/queries/ims';
+import { IMS_ALIASES } from '@/lib/erp-assistant/imsUiActions';
 import {
   queryCollectionLedger,
   queryPayableLedger,
@@ -118,7 +120,9 @@ export async function routeMcpTool(
     return { result, sources };
   };
 
-  switch (name) {
+  const resolvedName = IMS_ALIASES[name] ?? name;
+
+  switch (resolvedName) {
     case 'list_delegations': {
       const result = await queryDelegations(user, {
         status: args.status as string | undefined,
@@ -344,6 +348,8 @@ export async function routeMcpTool(
       const catalog = await getCrmPipelineCatalogMcp();
       return finish({ route: '/crm-pipeline', kits: catalog.kits });
     }
+    case 'get_ims_ui_actions':
+      return finish(queryImsUiActions(args.kind as ImsKind | undefined));
     case 'get_ims_summary': {
       const result = await queryImsSummary(user);
       if ('error' in result) return finish(result);

@@ -189,23 +189,52 @@ export function registerExtendedMcpTools(server: McpServer, user: SessionUser) {
       inputSchema: {},
     },
     {
+      name: 'get_ims_ui_actions',
+      description:
+        'IMS RM + IMS FG: list **all ERP UI write actions**, editable party fields, tool names, and workflows. Call before any IMS edit/confirm. Optional kind rm|fg.',
+      inputSchema: { kind: z.enum(['rm', 'fg']).optional() },
+    },
+    {
       name: 'preview_submit_ims_party_details',
-      description: 'IMS RM/FG submit party details — preview.',
+      description:
+        'IMS RM/FG **Edit party details** — all modal fields: party_name, address, GSTIN, HSN, consumption, lead time, safety_factor, MOQ, max_level (or target_max_level). draft.kind rm|fg. Alias: preview_edit_ims_party_details.',
+      inputSchema: { draft: imsDraft.omit({ confirmed: true }) },
+    },
+    {
+      name: 'preview_edit_ims_party_details',
+      description: 'Alias of preview_submit_ims_party_details.',
       inputSchema: { draft: imsDraft.omit({ confirmed: true }) },
     },
     {
       name: 'confirm_submit_ims_party_details',
-      description: 'IMS submit party after approval.',
+      description:
+        'IMS edit party after approval: master row + Submit Party Details log. Alias: confirm_edit_ims_party_details.',
+      inputSchema: { draft: imsDraft.extend({ confirmed: z.literal(true) }) },
+    },
+    {
+      name: 'confirm_edit_ims_party_details',
+      description: 'Alias of confirm_submit_ims_party_details.',
       inputSchema: { draft: imsDraft.extend({ confirmed: z.literal(true) }) },
     },
     {
       name: 'preview_confirm_ims_order',
-      description: 'IMS confirm Ready To Order row — preview.',
+      description:
+        'IMS RM/FG **Confirm order** on Ready To Order tab. draft.kind + full row from query_ims_inventory sheet Ready To Order.',
+      inputSchema: { draft: imsDraft.omit({ confirmed: true }) },
+    },
+    {
+      name: 'preview_confirm_ims_ready_to_order',
+      description: 'Alias of preview_confirm_ims_order.',
       inputSchema: { draft: imsDraft.omit({ confirmed: true }) },
     },
     {
       name: 'confirm_confirm_ims_order',
-      description: 'IMS confirm order after approval.',
+      description: 'IMS confirm order after approval (Confirmed Order sheet).',
+      inputSchema: { draft: imsDraft.extend({ confirmed: z.literal(true) }) },
+    },
+    {
+      name: 'confirm_confirm_ims_ready_to_order',
+      description: 'Alias of confirm_confirm_ims_order.',
       inputSchema: { draft: imsDraft.extend({ confirmed: z.literal(true) }) },
     },
     {

@@ -1,6 +1,7 @@
 import { getIMSFGData, getIMSItemCatalog, getIMSRMData, type ImsItemCatalogEntry } from '@/lib/sheets';
 import { roleAllowed, type SessionUser } from '../auth';
 import { cachedAssistantFetch } from '../toolCache';
+import { imsUiActionsForKind, IMS_UI_WRITE_ACTIONS } from '../imsUiActions';
 
 const ADMIN_MANAGER = ['Admin', 'Manager'];
 
@@ -189,13 +190,35 @@ export async function queryImsSummary(_user: SessionUser) {
         'Submit Party Details',
       ],
     },
+    writeActions: {
+      note: 'Claude can perform every ERP IMS write via preview then confirm (kind rm or fg).',
+      tools: [
+        'preview_submit_ims_party_details / confirm_submit_ims_party_details (aliases: preview_edit_ims_party_details)',
+        'preview_confirm_ims_order / confirm_confirm_ims_order',
+      ],
+      callGetImsUiActions: 'get_ims_ui_actions for full field list and workflows',
+    },
     examplePrompts: [
       'IMS RM live stock below max level',
       'Which FG items are ready to order?',
-      'Party and MOQ for item XYZ in IMS RM',
-      'List confirmed IMS FG orders this week',
+      'Edit party details for Tent 3×3 Blue FG — set target_max_level 400',
+      'Confirm ready to order for item X in IMS RM',
       'Compare live stock and transit for item ABC (RM)',
     ],
+  };
+}
+
+export function queryImsUiActions(kind?: ImsKind) {
+  if (kind === 'rm' || kind === 'fg') {
+    return { ...imsUiActionsForKind(kind), parity: 'matches /ims-rm and /ims-fg ERP UI writes only' };
+  }
+  return {
+    route: '/ims-rm',
+    companionRoute: '/ims-fg',
+    actions: IMS_UI_WRITE_ACTIONS,
+    rm: imsUiActionsForKind('rm'),
+    fg: imsUiActionsForKind('fg'),
+    parity: 'All ERP IMS UI actions for both RM and FG are available in MCP (no extra UI-only writes).',
   };
 }
 

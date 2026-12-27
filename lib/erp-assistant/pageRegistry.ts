@@ -272,6 +272,7 @@ export const ERP_PAGE_REGISTRY: ErpPageEntry[] = [
     label: 'IMS RM',
     readTools: [
       'get_ims_summary',
+      'get_ims_ui_actions',
       'list_ims_item_catalog',
       'query_ims_inventory',
       'get_ims_item_detail',
@@ -280,25 +281,41 @@ export const ERP_PAGE_REGISTRY: ErpPageEntry[] = [
     createTools: [
       'preview_submit_ims_party_details',
       'confirm_submit_ims_party_details',
+      'preview_edit_ims_party_details',
+      'confirm_edit_ims_party_details',
       'preview_confirm_ims_order',
       'confirm_confirm_ims_order',
     ],
-    examplePrompts: ['Which RM below max level?', 'Submit party for item X', 'Confirm RM order'],
+    examplePrompts: [
+      'Which RM below max level?',
+      'Edit party details for item X (party, MOQ, consumption, max level)',
+      'Confirm RM order on Ready To Order',
+    ],
   },
   {
     path: '/ims-fg',
     label: 'IMS FG',
     readTools: [
+      'get_ims_summary',
+      'get_ims_ui_actions',
+      'list_ims_item_catalog',
       'query_ims_inventory',
       'get_ims_item_detail',
+      'query_ims_live_stock_compare',
     ],
     createTools: [
       'preview_submit_ims_party_details',
       'confirm_submit_ims_party_details',
+      'preview_edit_ims_party_details',
+      'confirm_edit_ims_party_details',
       'preview_confirm_ims_order',
       'confirm_confirm_ims_order',
     ],
-    examplePrompts: ['FG live stock low', 'Confirm FG ready to order'],
+    examplePrompts: [
+      'FG live stock low',
+      'Edit party for Tent 3×3 Blue — all fields',
+      'Confirm FG ready to order',
+    ],
   },
   {
     path: '/client-interface',

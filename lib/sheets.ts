@@ -3489,6 +3489,57 @@ export async function submitIMSPartyDetails(data: any) {
   }
 }
 
+/** Update Finish Goods / Raw Material master row after party edit (matches ERP edit-modal intent). */
+export async function updateImsMasterPartyFields(kind: 'rm' | 'fg', data: Record<string, unknown>) {
+  const spreadsheetId = kind === 'rm' ? IMS_RM_SPREADSHEET_ID : IMS_FG_SPREADSHEET_ID;
+  const sheetName = kind === 'rm' ? 'Raw Material' : 'Finish Goods';
+  const sheets = await getGoogleSheetsClient();
+  const response = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: `${sheetName}!A:AZ`,
+    valueRenderOption: 'UNFORMATTED_VALUE',
+  });
+  const rows = response.data.values;
+  if (!rows?.length) return { updated: false, reason: 'empty_master_sheet' };
+
+  const headers = rows[0].map((h: string) => String(h || '').trim());
+  const id = String(data.id ?? '').trim();
+  const code = String(data.item_code ?? data.sku_code ?? '').trim();
+  const norm = (s: string) => String(s).toLowerCase().replace(/[\s_-]+/g, '');
+
+  let rowIndex = -1;
+  for (let i = 1; i < rows.length; i++) {
+    const obj = rowToObject(headers, rows[i]) as Record<string, unknown>;
+    if (id && String(obj.id ?? '').trim() === id) {
+      rowIndex = i;
+      break;
+    }
+    const rowCode = String(obj.item_code ?? obj.sku_code ?? obj['Item Code'] ?? '').trim();
+    if (code && rowCode && norm(rowCode) === norm(code)) {
+      rowIndex = i;
+      break;
+    }
+  }
+  if (rowIndex < 0) return { updated: false, reason: 'master_row_not_found' };
+
+  const row = [...rows[rowIndex]];
+  for (let c = 0; c < headers.length; c++) {
+    const hk = norm(headers[c]);
+    for (const [key, val] of Object.entries(data)) {
+      if (val === undefined || val === null || val === '') continue;
+      if (norm(key) === hk) row[c] = val;
+    }
+  }
+
+  await sheets.spreadsheets.values.update({
+    spreadsheetId,
+    range: `${sheetName}!A${rowIndex + 1}:AZ${rowIndex + 1}`,
+    valueInputOption: 'USER_ENTERED',
+    requestBody: { values: [row] },
+  });
+  return { updated: true, sheetName, row: rowIndex + 1 };
+}
+
 export async function confirmIMSRMOrder(data: any) {
   try {
     const sheets = await getGoogleSheetsClient();

@@ -3,9 +3,12 @@ import {
   submitIMSFGPartyDetails,
   confirmIMSRMOrder,
   confirmIMSFGOrder,
+  updateImsMasterPartyFields,
 } from '@/lib/sheets';
 import type { SessionUser } from '../auth';
 import { roleAllowed } from '../auth';
+import { IMS_PARTY_COMPUTED_HINTS, IMS_PARTY_EDITABLE_FIELDS } from '../imsUiActions';
+import { invalidateAssistantImsCache } from '../toolCache';
 
 const ALLOWED = ['Admin', 'Manager'];
 export type ImsKind = 'rm' | 'fg';
@@ -23,16 +26,33 @@ export function previewSubmitImsPartyDetails(
     return { error: 'Admin or Manager required for IMS writes.' };
   }
   const data = { ...draft.data };
-  const adc = Number(data.average_daily_consumption ?? data['average_daily_consumption']);
+  const adc = Number(data.average_daily_consumption ?? 0);
   const lead = Number(data.lead_time_from_indent_to_receipt ?? 0);
   const safety = Number(data.safety_factor ?? 0);
-  if (adc && lead && safety) {
+  const targetMax = Number(data.target_max_level ?? 0);
+  const manualMax = Boolean(data.use_manual_max_level);
+
+  if (targetMax > 0 && adc > 0 && lead > 0) {
+    data.max_level = targetMax;
+    data.safety_factor = Number((targetMax / (adc * lead)).toFixed(4));
+  } else if (manualMax && data.max_level != null && String(data.max_level) !== '') {
+    // keep explicit max_level from draft
+  } else if (adc && lead && safety) {
     data.max_level = maxLevelFromFields(adc, lead, safety);
   }
+
+  const notes: string[] = [];
+  notes.push('Same as ERP Edit party details on Raw Material / Finish Goods tab.');
+  notes.push('Updates master sheet row + appends Submit Party Details on confirm.');
+  if (data.max_level != null) notes.push(`max_level will be ${data.max_level}.`);
+
   return {
     route: draft.kind === 'rm' ? '/ims-rm' : '/ims-fg',
-    action: 'submit_party_details',
-    summary: `Submit party details for ${data.item_name || data.item_code || 'item'}`,
+    action: 'edit_party_details',
+    summary: `Edit party / stock policy for ${data.item_name || data.item_code || 'item'}`,
+    help: notes,
+    editableFields: IMS_PARTY_EDITABLE_FIELDS,
+    maxLevelHints: IMS_PARTY_COMPUTED_HINTS,
     draft: { kind: draft.kind, data },
   };
 }
@@ -53,7 +73,9 @@ export async function confirmSubmitImsPartyDetails(
   } else {
     await submitIMSPartyDetails(payload);
   }
-  return { success: true, route: preview.route };
+  const master = await updateImsMasterPartyFields(draft.kind, payload);
+  invalidateAssistantImsCache();
+  return { success: true, route: preview.route, masterUpdate: master };
 }
 
 export function previewConfirmImsOrder(
@@ -68,7 +90,9 @@ export function previewConfirmImsOrder(
   return {
     route: draft.kind === 'rm' ? '/ims-rm' : '/ims-fg',
     action: 'confirm_order',
+    erpTab: 'Ready To Order',
     summary: `Confirm order: ${row.item_name || row.sku_code}`,
+    help: 'Appends row to Confirmed Order sheet with timestamp (same as ERP checkmark).',
     draft: { kind: draft.kind, data: row },
   };
 }
@@ -86,5 +110,6 @@ export async function confirmConfirmImsOrder(
   } else {
     await confirmIMSRMOrder(payload);
   }
+  invalidateAssistantImsCache();
   return { success: true, route: preview.route };
 }
