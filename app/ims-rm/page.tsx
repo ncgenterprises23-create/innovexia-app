@@ -7,12 +7,16 @@ import { useToast } from '@/components/ToastProvider';
 import { useLoader } from '@/components/LoaderProvider';
 import { formatDateToString, parseDateString } from '@/lib/dateUtils';
 import { getImsRowField, ImsEditPartyFormFields } from '@/components/ImsEditPartyFormFields';
-import { IMS_TABLE_SURFACE, IMS_TD, IMS_TH } from '@/components/imsTableTheme';
+import { IMS_SCROLL_PANEL, IMS_TABLE_CLASS, IMS_TABLE_SURFACE, IMS_TD } from '@/components/imsTableTheme';
 import { useInfiniteScrollList } from '@/lib/hooks/useInfiniteScrollList';
 import {
   buildImsInventoryColumns,
+  imsColWidthPercent,
   imsColumnWrapClass,
+  isImsSerialColumn,
   renderImsInventoryCell,
+  renderImsSerialCell,
+  ImsTableHeaderCell,
 } from '@/lib/ims/inventoryTableUi';
 
 type TabType = 'Raw Material' | 'Live Stock' | 'Ready To Order' | 'Confirmed Order';
@@ -240,10 +244,8 @@ export default function IMSRMPage() {
     }, [sortedData, searchQuery]);
 
     const listResetKey = `${activeTab}|${searchQuery}|${sortConfig?.key ?? ''}|${sortConfig?.direction ?? ''}`;
-    const { visibleItems, scrollRootRef, sentinelRef, hasMore } = useInfiniteScrollList(
-        filteredData,
-        listResetKey
-    );
+    const { visibleItems, scrollRootRef, sentinelRef, hasMore, visibleCount, totalCount } =
+        useInfiniteScrollList(filteredData, listResetKey);
 
     const columns = useMemo(() => buildImsInventoryColumns('Raw Material', activeTab), [activeTab]);
 
@@ -362,34 +364,26 @@ export default function IMSRMPage() {
                                 transition={{ duration: 0.3 }}
                                 className="flex flex-col h-full"
                             >
-                                <div
-                                    ref={scrollRootRef}
-                                    className="overflow-x-auto overflow-y-auto max-h-[calc(100vh-220px)] flex-1"
-                                >
-                                    <table className="w-full text-left border-collapse">
-                                        <thead className="sticky top-0 z-10 whitespace-nowrap">
+                                <div ref={scrollRootRef} className={`${IMS_SCROLL_PANEL} flex-1`}>
+                                    <table className={IMS_TABLE_CLASS}>
+                                        <colgroup>
+                                            {columns.map((col) => (
+                                                <col key={col.key} style={{ width: imsColWidthPercent(col.key) }} />
+                                            ))}
+                                        </colgroup>
+                                        <thead className="sticky top-0 z-10">
                                             <tr className="bg-[var(--theme-primary)] border-b border-gray-200 dark:border-gray-600">
-                                                {columns.map((col) => {
-                                                    const isSorted = sortConfig?.key === col.key;
-                                                    return (
-                                                        <th
-                                                            key={col.key}
-                                                            onClick={() => col.sortable !== false && handleSort(col.key)}
-                                                            className={IMS_TH}
-                                                        >
-                                                            <div className="flex items-center gap-1">
-                                                                {col.label}
-                                                                <div className="flex flex-col opacity-40">
-                                                                    <svg className={`w-2 h-2 ${isSorted && sortConfig.direction === 'asc' ? 'opacity-100' : ''}`} fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M14.707 12.707a1 1 0 01-1.414 0L10 9.414l-3.293 3.293a1 1 0 01-1.414-1.414l4-4a1 1 0 011.414 0l4 4a1 1 0 010 1.414z" clipRule="evenodd" /></svg>
-                                                                    <svg className={`w-2 h-2 ${isSorted && sortConfig.direction === 'desc' ? 'opacity-100' : ''}`} fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clipRule="evenodd" /></svg>
-                                                                </div>
-                                                            </div>
-                                                        </th>
-                                                    );
-                                                })}
+                                                {columns.map((col) => (
+                                                    <ImsTableHeaderCell
+                                                        key={col.key}
+                                                        col={col}
+                                                        sortConfig={sortConfig}
+                                                        onSort={handleSort}
+                                                    />
+                                                ))}
                                             </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-gray-200 dark:divide-gray-700 whitespace-nowrap">
+                                        <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
                                             {visibleItems.length === 0 ? (
                                                 <tr>
                                                     <td colSpan={columns.length} className="px-4 py-12 text-center">
@@ -406,15 +400,23 @@ export default function IMSRMPage() {
                                                     >
                                                         {columns.map((col) => (
                                                             <td key={col.key} className={`${IMS_TD} ${imsColumnWrapClass(col.key)}`}>
-                                                                {renderImsInventoryCell(item, col.key, tableCellHandlers)}
+                                                                {isImsSerialColumn(col.key)
+                                                                    ? renderImsSerialCell(idx + 1)
+                                                                    : renderImsInventoryCell(item, col.key, tableCellHandlers)}
                                                             </td>
                                                         ))}
                                                     </motion.tr>
                                                 ))
                                             )}
+                                            {hasMore && (
+                                                <tr ref={sentinelRef}>
+                                                    <td colSpan={columns.length} className="py-3 text-center text-xs font-medium text-slate-500">
+                                                        Loading more… ({visibleCount} of {totalCount})
+                                                    </td>
+                                                </tr>
+                                            )}
                                         </tbody>
                                     </table>
-                                    {hasMore && <div ref={sentinelRef} className="h-8 shrink-0" aria-hidden />}
                                 </div>
                             </motion.div>
                         )}

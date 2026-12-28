@@ -5,5 +5,7 @@ export const IMS_LIGHT_BORDER = 'border border-[var(--theme-primary)]/25';
 export const IMS_TABLE_SURFACE = `${IMS_LIGHT_BG} ${IMS_LIGHT_BORDER} ${IMS_DASH_SHADOW}`;
 
 export const IMS_TH =
-  'px-2.5 py-2 text-left text-xs font-black uppercase tracking-widest text-gray-900 whitespace-nowrap cursor-pointer hover:bg-white/25 transition-colors';
-export const IMS_TD = 'px-2.5 py-1.5 text-sm align-top';
+  'px-1.5 py-2 text-left text-[10px] font-black uppercase tracking-wide text-gray-900 align-top whitespace-normal break-words leading-snug min-h-[3rem] cursor-pointer hover:bg-white/25 transition-colors';
+export const IMS_TD = 'px-2 py-2 text-sm align-top font-normal leading-snug overflow-visible';
+export const IMS_TABLE_CLASS = 'w-full table-fixed border-collapse';
+export const IMS_SCROLL_PANEL = 'overflow-y-auto overflow-x-hidden max-h-[calc(100vh-220px)] min-h-[280px]';
