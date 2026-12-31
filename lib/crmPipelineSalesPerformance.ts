@@ -23,6 +23,7 @@ export type SalesPerformanceStatusFilter = 'all' | 'open' | 'won' | 'lost';
 export type SalesPerformanceMetricKey =
   | 'leads'
   | 'meetings'
+  | 'won_clients'
   | 'conversion_ratio'
   | 'revenue'
   | 'costing'
@@ -31,6 +32,7 @@ export type SalesPerformanceMetricKey =
 export const SALES_PERFORMANCE_METRIC_ORDER: SalesPerformanceMetricKey[] = [
   'leads',
   'meetings',
+  'won_clients',
   'conversion_ratio',
   'revenue',
   'costing',
@@ -40,6 +42,7 @@ export const SALES_PERFORMANCE_METRIC_ORDER: SalesPerformanceMetricKey[] = [
 export const SALES_PERFORMANCE_METRIC_LABELS: Record<SalesPerformanceMetricKey, string> = {
   leads: 'No. of Leads',
   meetings: 'No. of Meetings',
+  won_clients: 'No. of Won Clients',
   conversion_ratio: 'Conversion Ratio',
   revenue: 'Revenue',
   costing: 'Costing',
@@ -180,6 +183,7 @@ function finalizeMetrics(acc: WeekAccum): Record<SalesPerformanceMetricKey, Plan
   return {
     leads: { planned: null, actual: acc.leads },
     meetings: { planned: null, actual: meetings },
+    won_clients: { planned: null, actual: clients },
     conversion_ratio: { planned: null, actual: conversion },
     revenue: { planned: null, actual: revenue },
     costing: { planned: null, actual: costing },
@@ -205,17 +209,13 @@ export function summarizeSalesPerformanceRows(rows: SalesPerformanceRow[]): Sale
   const revenue = dataRows.reduce((s, r) => s + metricActual(r, 'revenue'), 0);
   const costing = dataRows.reduce((s, r) => s + metricActual(r, 'costing'), 0);
   const profit = revenue - costing;
-  let totalClients = 0;
-  for (const r of dataRows) {
-    const m = metricActual(r, 'meetings');
-    if (m <= 0) continue;
-    totalClients += m * (metricActual(r, 'conversion_ratio') / 100);
-  }
-  const conversion_ratio = meetings > 0 ? (totalClients / meetings) * 100 : 0;
+  const won_clients = dataRows.reduce((s, r) => s + metricActual(r, 'won_clients'), 0);
+  const conversion_ratio = meetings > 0 ? (won_clients / meetings) * 100 : 0;
 
   return {
     leads,
     meetings,
+    won_clients,
     conversion_ratio,
     revenue,
     costing,
@@ -234,6 +234,7 @@ function summaryToMetrics(summary: SalesPerformanceKpiSummary): Record<SalesPerf
   return {
     leads: { planned: null, actual: summary.leads },
     meetings: { planned: null, actual: summary.meetings },
+    won_clients: { planned: null, actual: summary.won_clients },
     conversion_ratio: { planned: null, actual: summary.conversion_ratio },
     revenue: { planned: null, actual: summary.revenue },
     costing: { planned: null, actual: summary.costing },
@@ -285,14 +286,9 @@ function sumSalesPerformanceMetrics(rows: SalesPerformanceRow[]): SalesPerforman
   const revenue = rows.reduce((s, r) => s + metricActual(r, 'revenue'), 0);
   const costing = rows.reduce((s, r) => s + metricActual(r, 'costing'), 0);
   const profit = revenue - costing;
-  let totalClients = 0;
-  for (const r of rows) {
-    const m = metricActual(r, 'meetings');
-    if (m <= 0) continue;
-    totalClients += m * (metricActual(r, 'conversion_ratio') / 100);
-  }
-  const conversion_ratio = meetings > 0 ? (totalClients / meetings) * 100 : 0;
-  return { leads, meetings, conversion_ratio, revenue, costing, profit };
+  const won_clients = rows.reduce((s, r) => s + metricActual(r, 'won_clients'), 0);
+  const conversion_ratio = meetings > 0 ? (won_clients / meetings) * 100 : 0;
+  return { leads, meetings, won_clients, conversion_ratio, revenue, costing, profit };
 }
 
 export function chartSeriesFromWeeks(weeks: SalesPerformanceWeek[]): SalesPerformanceChartPoint[] {

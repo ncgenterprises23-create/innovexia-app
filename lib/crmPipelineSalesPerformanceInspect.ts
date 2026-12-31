@@ -328,6 +328,18 @@ export function buildSalesPerformanceInspect(
   wonItems.sort((a, b) => String(b.wonAt || '').localeCompare(String(a.wonAt || '')));
   uniqueClientWon.sort((a, b) => String(b.wonAt || '').localeCompare(String(a.wonAt || '')));
 
+  if (metric === 'won_clients') {
+    return {
+      ...base,
+      metric,
+      dateSourceField: 'Won date (outcome history or updated_at)',
+      dateSourceHelp:
+        'Unique won clients = one count per client (company or contact) with a won deal in the week window.',
+      totalAmount: uniqueClientWon.length,
+      items: uniqueClientWon,
+    };
+  }
+
   if (metric === 'revenue' || metric === 'costing' || metric === 'profit') {
     const total =
       metric === 'revenue'
@@ -397,6 +409,7 @@ export function buildSalesPerformanceInspect(
 export const SALES_PERFORMANCE_INSPECT_METRIC_LABELS: Record<SalesPerformanceInspectMetric, string> = {
   leads: 'Leads (actual)',
   meetings: 'Meetings (actual)',
+  won_clients: 'Won clients (actual)',
   conversion_ratio: 'Conversion ratio',
   revenue: 'Revenue',
   costing: 'Costing',

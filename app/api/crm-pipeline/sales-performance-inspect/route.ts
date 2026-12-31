@@ -99,7 +99,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'yearMonth, weekKey, salesperson, and metric are required' }, { status: 400 });
     }
 
-    const allowed = ['leads', 'meetings', 'conversion_ratio', 'revenue', 'costing', 'profit'];
+    const allowed = ['leads', 'meetings', 'won_clients', 'conversion_ratio', 'revenue', 'costing', 'profit'];
     if (!allowed.includes(metric)) {
       return NextResponse.json({ error: 'Invalid metric' }, { status: 400 });
     }

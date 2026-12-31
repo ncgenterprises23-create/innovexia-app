@@ -244,6 +244,7 @@ export function applyPlannedEditsToWeeks(
       kpiSummary: {
         leads: 0,
         meetings: 0,
+        won_clients: 0,
         conversion_ratio: 0,
         revenue: 0,
         costing: 0,

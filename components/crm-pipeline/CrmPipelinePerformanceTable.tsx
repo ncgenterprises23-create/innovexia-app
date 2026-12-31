@@ -310,7 +310,7 @@ export default function CrmPipelinePerformanceTable({
         {monthLabel}
       </h3>
       <div className="overflow-auto max-h-[50vh] pb-1 custom-scrollbar overscroll-contain">
-        <table className="w-full text-xs border-separate border-spacing-0 min-w-[1120px]">
+        <table className="w-full text-xs border-separate border-spacing-0 min-w-[1200px]">
           <thead>
             <tr ref={headerRow1Ref} className={`border-b border-amber-400/80 ${TH_MAIN}`}>
               <th
@@ -336,6 +336,14 @@ export default function CrmPipelinePerformanceTable({
                 className={`text-center font-bold px-1 py-1.5 text-[10px] leading-snug ${TH_STICKY_TOP}`}
               >
                 No. of Meetings
+              </th>
+              <th
+                rowSpan={2}
+                className={`text-center font-bold px-2 py-2 text-[10px] leading-snug min-w-[5.5rem] ${TH_STICKY_TOP}`}
+              >
+                No. of Won
+                <br />
+                <span className="font-semibold text-[9px]">Clients</span>
               </th>
               <th
                 rowSpan={2}
@@ -479,6 +487,17 @@ export default function CrmPipelinePerformanceTable({
                       <InspectableActual
                         metric="meetings"
                         value={row.metrics.meetings.actual}
+                        row={row}
+                        weekLabel={week.label}
+                        onInspect={onInspectActual}
+                      />
+                    </td>
+                    <td
+                      className={`px-1.5 py-1.5 text-center tabular-nums border-r border-amber-100/80`}
+                    >
+                      <InspectableActual
+                        metric="won_clients"
+                        value={row.metrics.won_clients.actual}
                         row={row}
                         weekLabel={week.label}
                         onInspect={onInspectActual}

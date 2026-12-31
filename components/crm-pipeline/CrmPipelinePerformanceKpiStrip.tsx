@@ -32,6 +32,13 @@ export default function CrmPipelinePerformanceKpiStrip({ summary }: Props) {
       tint: 'bg-sky-500/15 text-sky-900 dark:text-sky-200',
     },
     {
+      label: 'Won Clients',
+      value: String(Math.round(summary.won_clients)),
+      sub: 'Unique won clients',
+      icon: Users,
+      tint: 'bg-teal-500/15 text-teal-900 dark:text-teal-200',
+    },
+    {
       label: 'Conversion Ratio',
       value: `${summary.conversion_ratio.toFixed(1)}%`,
       sub: 'Meetings to clients',

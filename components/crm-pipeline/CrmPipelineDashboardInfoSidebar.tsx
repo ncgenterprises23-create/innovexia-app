@@ -198,7 +198,10 @@ export default function CrmPipelineDashboardInfoSidebar({ open, onClose, activeR
                     3.
                   </li>
                   <li>
-                    <strong>Conversion</strong> — clients won ÷ unique meetings in that week.
+                    <strong>Won clients</strong> — unique clients with a won deal in that week (company or contact).
+                  </li>
+                  <li>
+                    <strong>Conversion</strong> — won clients ÷ unique meetings in that week.
                   </li>
                   <li>
                     <strong>Profit</strong> — revenue minus costing on wins in the week (not the fixed % used in 5 For
